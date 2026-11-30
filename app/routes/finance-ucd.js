@@ -1265,7 +1265,7 @@ router.get('/cancel-cheques/cheque-history', (req, res) => {
   }
   const now = new Date()
   const cancelDate = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-  const cancelDateSlash = now.toLocaleDateString('en-GB')
+  const cancelDateSlash = now.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
   const defaultNotes = {
     'issue-new-cheque': "The original cheque was lost in the post. The payee's address has been verified, and a new cheque is required to pay the outstanding balance.",
@@ -1552,7 +1552,7 @@ router.post('/reissue-bacs-payments/reallocate', (req, res) => {
 
   const now = new Date()
   const cancelDate = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-  const cancelDateSlash = now.toLocaleDateString('en-GB')
+  const cancelDateSlash = now.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
   const cancelDateSort = now.toISOString().slice(0, 10)
   sourceState(req)['reissueBacsCompleted'] = sourceState(req)['reissueBacsCompleted'] || {}
   sourceState(req)['reissueBacsCompleted'][account.bankAccountId] = sourceState(req)['reissueBacsCompleted'][account.bankAccountId] || []

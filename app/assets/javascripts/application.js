@@ -342,3 +342,25 @@ window.GOVUKPrototypeKit.documentReady(function () {
     })
   })
 })
+
+// Use the MoJ sort controls, but sort all fixtures before slicing into pages.
+// The component otherwise sorts only the rows currently present in the DOM.
+window.GOVUKPrototypeKit.documentReady(function () {
+  document.querySelectorAll('[data-fines-table-poc]').forEach(function (section) {
+    var table = section.querySelector('table')
+    if (!table) return
+    table.addEventListener('click', function (event) {
+      var button = event.target.closest('th[data-poc-sort] button')
+      if (!button) return // Server-rendered links also work without JavaScript.
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      var key = button.closest('th').getAttribute('data-poc-sort')
+      var direction = table.getAttribute('data-poc-current-sort') === key &&
+        table.getAttribute('data-poc-current-direction') === 'ascending' ? 'descending' : 'ascending'
+      var target = new URL(window.location.href)
+      target.search = new URLSearchParams({ sort: key, direction: direction, page: '1' }).toString()
+      target.hash = 'impositions'
+      window.location.assign(target.href)
+    }, true)
+  })
+})

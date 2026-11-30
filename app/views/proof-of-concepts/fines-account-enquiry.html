@@ -1,0 +1,133 @@
+{% extends "layouts/main.html" %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/details/macro.njk" import govukDetails %}
+{% from "govuk/components/footer/macro.njk" import govukFooter %}
+{% from "govuk/components/table/macro.njk" import govukTable %}
+{% from "moj/components/alert/macro.njk" import mojAlert %}
+{% from "moj/components/header/macro.njk" import mojHeader %}
+{% from "moj/components/page-header-actions/macro.njk" import mojPageHeaderActions %}
+{% from "moj/components/pagination/macro.njk" import mojPagination %}
+{% from "moj/components/primary-navigation/macro.njk" import mojPrimaryNavigation %}
+{% from "moj/components/sub-navigation/macro.njk" import mojSubNavigation %}
+
+{% set containerClasses = "govuk-!-margin-left-6 govuk-!-margin-right-6" %}
+
+{% block pageTitle %}Impositions – Mr Terrence CONWAY-JOHNSON – Opal | Fines – Proof of concept{% endblock %}
+
+{% block header %}
+  {{ mojHeader({
+    containerClasses: containerClasses,
+    organisationLabel: { text: "HMCTS", href: basePath },
+    serviceLabel: { text: "Opal | Fines", href: basePath },
+    navigation: { label: "Account navigation", items: [
+      { text: "Sign out", href: basePath + "?preview=signout#poc-message" }
+    ] }
+  }) }}
+  {{ mojPrimaryNavigation({ label: "Primary navigation", containerClasses: "govuk-!-padding-left-3 govuk-!-padding-right-3", items: [
+    { text: "Search", href: basePath + "?preview=search#poc-message" },
+    { text: "Accounts", href: basePath + "?preview=accounts#poc-message" },
+    { text: "Finance", href: basePath + "?preview=finance#poc-message" },
+    { text: "Reports", href: basePath + "?preview=reports#poc-message" },
+    { text: "Administration", href: basePath + "?preview=administration#poc-message" }
+  ] }) }}
+{% endblock %}
+
+{% block content %}
+  {% if previewMessage %}
+    <div id="poc-message">
+      {{ mojAlert({ variant: "information", title: "Proof of concept", text: previewMessage }) }}
+    </div>
+  {% endif %}
+
+  <span class="govuk-caption-l">06000427N</span>
+  {{ mojPageHeaderActions({
+    heading: { text: "Mr Terrence CONWAY-JOHNSON", classes: "govuk-heading-l" },
+    classes: "govuk-!-margin-bottom-4",
+    items: [
+      { text: "Add account note", href: basePath + "?preview=note#poc-message", classes: "govuk-button--secondary" },
+      { text: "More actions", href: basePath + "?preview=actions#poc-message", classes: "govuk-button--secondary" }
+    ]
+  }) }}
+
+  <dl class="govuk-grid-row govuk-!-margin-bottom-3">
+    {% for item in [
+      { label: "Account type", value: "Fine account" },
+      { label: "PCR or case number", value: "DFG48583045" },
+      { label: "Business unit", value: "Bury St Edmunds" },
+      { label: "Received from", value: "[Originating court]" }
+    ] %}
+      <div class="govuk-grid-column-one-quarter govuk-!-margin-bottom-2">
+        <dt class="govuk-body-s govuk-!-font-weight-bold govuk-!-margin-bottom-1">{{ item.label }}</dt>
+        <dd class="govuk-body-s govuk-!-margin-left-0 govuk-!-margin-bottom-0">{{ item.value }}</dd>
+      </div>
+    {% endfor %}
+  </dl>
+
+  <div class="govuk-grid-row govuk-!-margin-bottom-4">
+    {% for item in [
+      { label: "Imposed", value: "£3,000.00", classes: "rm-metric-card--light" },
+      { label: "Arrears", value: "£0.00", classes: "rm-case-summary-tile--light" },
+      { label: "Paid/Written off", value: "£2,100.00", classes: "rm-case-summary-tile--light" },
+      { label: "Balance", value: "£900.00", classes: "rm-case-summary-tile--dark" }
+    ] %}
+      <div class="govuk-grid-column-one-half govuk-grid-column-one-quarter-from-desktop govuk-!-margin-bottom-2">
+        <dl class="rm-case-summary-tile {{ item.classes }} govuk-!-margin-top-0 govuk-!-margin-bottom-0">
+          <dt><p class="govuk-body-s govuk-!-font-weight-bold govuk-!-margin-bottom-2">{{ item.label }}</p></dt>
+          <dd class="govuk-!-margin-left-0"><p class="govuk-body govuk-!-font-size-24 govuk-!-font-weight-bold govuk-!-margin-bottom-0">{{ item.value }}</p></dd>
+        </dl>
+      </div>
+    {% endfor %}
+  </div>
+
+  {{ mojSubNavigation({ label: "Account details", items: [
+    { text: "At a glance", href: basePath + "?preview=glance#poc-message" },
+    { text: "Defendant", href: basePath + "?preview=defendant#poc-message" },
+    { text: "Payment terms", href: basePath + "?preview=terms#poc-message" },
+    { text: "Enforcement", href: basePath + "?preview=enforcement#poc-message" },
+    { text: "Impositions", href: basePath + "#impositions", active: true },
+    { text: "History and notes", href: basePath + "?preview=history#poc-message" }
+  ] }) }}
+
+  <section aria-labelledby="impositions-heading" id="impositions" data-fines-table-poc>
+    {{ mojPageHeaderActions({
+      heading: { html: '<span id="impositions-heading">Impositions</span>', level: 2, classes: "govuk-heading-m" },
+      classes: "govuk-!-margin-bottom-3",
+      items: [
+        { text: "Adjust", href: basePath + "?preview=adjust#poc-message", classes: "govuk-button--secondary" },
+        { text: "Write off", href: basePath + "?preview=writeoff#poc-message", classes: "govuk-button--secondary" }
+      ]
+    }) }}
+
+    <p class="govuk-body-s govuk-!-margin-bottom-3" id="scroll-help">Scroll horizontally to see all 10 columns. With a keyboard, focus the table area and use the left and right arrow keys.</p>
+
+    {# The installed MoJ version supplies this object without a macro. Its
+       native height follows the 25 rows: no nested vertical scrolling. #}
+    <div class="moj-scrollable-pane govuk-!-margin-bottom-4" role="region" tabindex="0" aria-label="Impositions table" aria-describedby="scroll-help">
+      {{ govukTable({
+        caption: "Impositions for account 06000427N",
+        captionClasses: "govuk-visually-hidden",
+        classes: "govuk-!-font-size-16 govuk-!-margin-bottom-0",
+        attributes: { "data-module": "moj-sortable-table", "data-poc-current-sort": sort, "data-poc-current-direction": direction },
+        head: tableHead,
+        rows: tableRows
+      }) }}
+    </div>
+
+    {{ mojPagination(pagination) }}
+  </section>
+
+  {% set scopeHtml %}
+    <p class="govuk-body">This page uses fictional data to demonstrate horizontal scrolling, sorting across all 34 results and pagination at 25 rows per page. Account actions and other navigation show a placeholder message.</p>
+    <p class="govuk-body">The account totals and table amounts are illustrative values from the design, rather than a reconciled account.</p>
+  {% endset %}
+  {{ govukDetails({ summaryText: "About this proof of concept", html: scopeHtml, classes: "govuk-!-margin-top-6" }) }}
+{% endblock %}
+
+{% block govukFooter %}
+  {{ govukFooter({ containerClasses: containerClasses, meta: { items: [
+    { text: "Privacy", href: basePath + "?preview=privacy#poc-message" },
+    { text: "Cookies", href: basePath + "?preview=cookies#poc-message" },
+    { text: "Accessibility statement", href: basePath + "?preview=accessibility#poc-message" }
+  ] } }) }}
+{% endblock %}

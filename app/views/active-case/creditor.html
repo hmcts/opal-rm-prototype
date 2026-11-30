@@ -18,10 +18,14 @@
 
 {% block content %}
   {% if accountInactive %}
+    {% set inactiveAccountMessage %}
+      <h2 class="moj-alert__heading">Account is inactive</h2>
+      <p class="govuk-body">Case has no open order terms. Applications can still be managed. To send or receive payments <a class="govuk-link" href="{{ account.respondentAccountHref + "/reactivate-account" }}">reactivate all accounts</a>.</p>
+    {% endset %}
     {{ mojAlert({
       variant: "information",
-      title: "Case has no active order terms",
-      html: '<h2 class="moj-alert__heading">Case has no active order terms</h2>',
+      title: "Account is inactive",
+      html: inactiveAccountMessage,
       dismissible: false,
       disableAutoFocus: true
     }) }}
@@ -115,7 +119,7 @@
               <h2 class="govuk-heading-m rm-enquiry-section-heading">Applicant</h2>
 
               {% if account.restricted %}
-                {{ mojBadge({ text: "Restricted", classes: "moj-badge--orange" }) }}
+                {{ mojBadge({ text: "Restricted", classes: "moj-badge--red" }) }}
               {% endif %}
 
               <p class="govuk-body govuk-!-font-weight-bold govuk-!-margin-bottom-1 govuk-!-margin-top-3">Name</p>

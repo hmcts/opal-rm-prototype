@@ -8,6 +8,9 @@ const resultDefinitions = require('./data/resulting-result-definitions')
 const sessionDataDefaults = require('./data/session-data-defaults')
 const router = govukPrototypeKit.requests.setupRouter()
 
+// Standalone Fines table proof of concept; independent of RM account/session data.
+require('./routes/fines-table-poc')(router)
+
 router.use((req, res, next) => {
   res.locals.primaryNavPath = req.path.replace(/\/+$/, '') || '/'
   res.locals.accountCaptionName = getAccountHeaderName
@@ -17,6 +20,19 @@ router.use((req, res, next) => {
   res.locals.simulatePaymentRunHref = '/prototype-admin/simulate-payment-run' +
     (relatedCase ? `?account-number=${encodeURIComponent(relatedCase.accountNumber || relatedCase.caseReference)}` : '')
   next()
+})
+
+// Order amendments require explicit reactivation before any draft or change is made.
+router.use((req, res, next) => {
+  const match = req.path.match(/^\/active-case\/(\d+)\/(order-details|order-term|interest-and-indexation|managing-payments)(?:\/|$)/)
+  if (!match || /\/(history|cancel)$/.test(req.path) || !isInactiveCaseAccount(activeCases[match[1]])) return next()
+  const id = Number(match[1])
+  const ordersHref = `/active-case/${id}?tab=orders`
+  const destinations = req.session.data.inactiveAccountAmendmentDestinations || {}
+  req.session.data.inactiveAccountAmendmentDestinations = destinations
+  destinations[id] = req.method === 'GET' ? req.originalUrl
+    : match[2] === 'order-term' ? ordersHref : `/active-case/${id}/${match[2]}`
+  return res.redirect(`/active-case/${id}/reactivate-account?from=orders`)
 })
 
 const caseTypeLabels = {
@@ -45,6 +61,7 @@ const allRejectedCasesSuccessMessageKey = 'all-rejected-cases-success-message'
 const prototypeCurrentUserName = 'David Watts'
 const EMPTY_VALUE_TEXT = '—'
 const EMPTY_VALUE_HTML = '<span role="img" aria-label="No data">—</span>'
+const outstandingPayoutSampleCaseId = 41
 
 router.get('/prototype-admin/clear-data', (req, res) => {
   return res.render('manage-prototype/clear-data')
@@ -64,9 +81,11 @@ function findPaymentRunAccount(accountNumber) {
   )
 }
 
-function renderSimulatedPaymentRun(res, accountNumber, errors = {}) {
+function renderSimulatedPaymentRun(res, accountNumber, payoutOutcome = 'clear', errors = {}) {
   return res.render('manage-prototype/simulate-payment-run', {
     accountNumber,
+    payoutOutcome,
+    sampleAccountNumber: activeCases[outstandingPayoutSampleCaseId].accountNumber,
     errors,
     errorSummary: buildErrorSummary(errors)
   })
@@ -78,40 +97,54 @@ router.get('/prototype-admin/simulate-payment-run', (req, res) =>
 
 router.post('/prototype-admin/simulate-payment-run', (req, res, next) => {
   const accountNumber = String(getSingleValue(req.body['simulation-account-number']) || '').trim()
+  const payoutOutcome = getSingleValue(req.body['simulation-payout-outcome']) ?? 'clear'
   const match = accountNumber ? findPaymentRunAccount(accountNumber) : null
+  const errors = {}
   if (!match) {
-    return renderSimulatedPaymentRun(res, accountNumber, {
-      'simulation-account-number': buildFieldError(accountNumber
-        ? 'Enter an existing respondent account number'
-        : 'Enter a respondent account number')
-    })
+    errors['simulation-account-number'] = buildFieldError(accountNumber
+      ? 'Enter an existing respondent account number'
+      : 'Enter a respondent account number')
+  }
+  if (payoutOutcome !== 'clear' && payoutOutcome !== 'outstanding') {
+    errors['simulation-payout-outcome'] = buildFieldError('Select a payout outcome')
+  }
+  if (Object.keys(errors).length) {
+    return renderSimulatedPaymentRun(res, accountNumber, payoutOutcome, errors)
   }
   const [caseId, activeCase] = match
   const relatedAccounts = Object.entries(minorCreditorAccounts)
     .filter(([, account]) => getCreditorRelatedCase(account) === activeCase)
   const respondentBalancePence = Math.max(0, getArrearsPence(activeCase.balance))
   if (respondentBalancePence > 0 && !relatedAccounts.length) {
-    return renderSimulatedPaymentRun(res, accountNumber, {
+    return renderSimulatedPaymentRun(res, accountNumber, payoutOutcome, {
       'simulation-account-number': buildFieldError('This respondent account needs a linked creditor before its balance can be distributed')
     })
   }
   const sharePence = relatedAccounts.length ? Math.floor(respondentBalancePence / relatedAccounts.length) : 0
   const remainingPence = relatedAccounts.length ? respondentBalancePence % relatedAccounts.length : 0
   let totalPence = 0
+  let outstandingPence = 0
   // These balance transfers and payouts are a prototype-only shortcut, including accounts on hold.
   const creditorResults = relatedAccounts.map(([id, account], index) => {
     const allocatedPence = sharePence + (index < remainingPence ? 1 : 0)
-    const payoutPence = Math.max(0, getArrearsPence(account.awaitingPayout)) + allocatedPence
+    const availablePence = Math.max(0, getArrearsPence(account.awaitingPayout)) + allocatedPence
+    const payoutPence = payoutOutcome === 'clear' ? availablePence : 0
+    const awaitingPayout = availablePence - payoutPence
     totalPence += payoutPence
-    account.awaitingPayout = '£0.00'
+    outstandingPence += awaitingPayout
+    account.awaitingPayout = formatCurrency(awaitingPayout / 100)
     return {
       text: `${account.type === 'creditor' ? 'Minor creditor' : 'Applicant'} account ${account.accountNumber}`,
       href: `/active-case/creditor/${id}`,
       allocatedBalance: formatCurrency(allocatedPence / 100),
-      payout: formatCurrency(payoutPence / 100)
+      payout: formatCurrency(payoutPence / 100),
+      awaitingPayout: account.awaitingPayout
     }
   })
   activeCase.balance = '£0.00'
+  for (const term of getActiveCaseOrders(activeCase).terms) {
+    updateOrderTermStatus(term)
+  }
   if (isEligibleForAutomaticDeactivation(activeCase)) {
     activeCase.automaticallyDeactivated = true
     delete activeCase.manuallyReactivated
@@ -120,6 +153,8 @@ router.post('/prototype-admin/simulate-payment-run', (req, res, next) => {
     accountNumber: activeCase.accountNumber || activeCase.caseReference,
     distributedBalance: formatCurrency(respondentBalancePence / 100),
     totalPayout: formatCurrency(totalPence / 100),
+    totalAwaitingPayout: formatCurrency(outstandingPence / 100),
+    hasOutstandingPayout: outstandingPence > 0,
     accountInactive: isInactiveCaseAccount(activeCase),
     successMessage: 'Simulated payment run completed.',
     accounts: [
@@ -2725,7 +2760,7 @@ function getEnglandAndWalesSearchRows(sessionData) {
       text: session.court
     },
     {
-      text: session.date
+      text: formatDateForReview(session.date)
     },
     {
       text: session.courtroom
@@ -2745,7 +2780,7 @@ function getUnscheduledSearchRows(sessionData) {
       text: session.court
     },
     {
-      text: session.date
+      text: formatDateForReview(session.date)
     },
     {
       text: String(session.recordCount)
@@ -3664,7 +3699,7 @@ function getResultDateError(field, dateResult) {
   const label = fieldName === 'child dob' ? 'Date of birth' : field.prompt
 
   if (dateResult.kind === 'format') {
-    return `Enter ${label.toLowerCase()} in day/month/year format, for example 1/4/2026`
+    return `Enter ${label.toLowerCase()} in day/month/year format, for example 01/04/2026`
   }
 
   if (dateResult.kind === 'invalid') {
@@ -3710,7 +3745,7 @@ function validateAlternativeOrderDetails(body, caseType, options = {}) {
   if (orderMadeDate.kind === 'missing' && !orderMadeFieldsOptional) {
     errors['order-date-order-made'] = buildFieldError('Enter the date order made')
   } else if (orderMadeDate.kind === 'invalid') {
-    errors['order-date-order-made'] = buildFieldError('Enter a real date, for example 1/4/2026')
+    errors['order-date-order-made'] = buildFieldError('Enter a real date, for example 01/04/2026')
   } else if (orderMadeDate.kind === 'valid') {
     const today = new Date()
     today.setHours(0, 0, 0, 0)
@@ -3725,7 +3760,7 @@ function validateAlternativeOrderDetails(body, caseType, options = {}) {
   if (arrearsLastUpdatedDate.kind === 'missing') {
     errors['order-date-arrears-last-updated'] = buildFieldError('Enter the date arrears last updated')
   } else if (arrearsLastUpdatedDate.kind === 'invalid') {
-    errors['order-date-arrears-last-updated'] = buildFieldError('Enter a real date, for example 1/4/2026')
+    errors['order-date-arrears-last-updated'] = buildFieldError('Enter a real date, for example 01/04/2026')
   } else {
     const today = new Date()
     today.setHours(0, 0, 0, 0)
@@ -8128,7 +8163,7 @@ router.get('/review-results/:index', (req, res) => {
         },
         {
           key: { text: 'Date of birth' },
-          value: { text: '1 January 1990' }
+          value: { text: '01 January 1990' }
         }
       ],
       centralAuthorityRows: [
@@ -8213,7 +8248,7 @@ router.get('/review-results/:index', (req, res) => {
         { key: { text: 'Title' }, value: { text: 'Mr' } },
         { key: { text: 'First names' }, value: { text: 'Andrei' } },
         { key: { text: 'Last name' }, value: { text: 'Popa' } },
-        { key: { text: 'Date of birth' }, value: { text: '4 December 1983' } }
+        { key: { text: 'Date of birth' }, value: { text: '04 December 1983' } }
       ],
       centralAuthorityRows: [
         { key: { text: 'Country' }, value: { text: 'Canada' } },
@@ -8356,7 +8391,7 @@ router.get('/check-results/:index', (req, res) => {
         { key: { text: 'Title' }, value: { text: 'Mr' } },
         { key: { text: 'First names' }, value: { text: 'Matej' } },
         { key: { text: 'Last name' }, value: { text: 'Popa' } },
-        { key: { text: 'Date of birth' }, value: { text: '1 January 1990' } }
+        { key: { text: 'Date of birth' }, value: { text: '01 January 1990' } }
       ],
       centralAuthorityRows: [
         { key: { text: 'Country' }, value: { text: 'Poland' } },
@@ -8408,7 +8443,7 @@ router.get('/check-results/:index', (req, res) => {
         { key: { text: 'Title' }, value: { text: 'Mr' } },
         { key: { text: 'First names' }, value: { text: 'Andrei' } },
         { key: { text: 'Last name' }, value: { text: 'Kowalski' } },
-        { key: { text: 'Date of birth' }, value: { text: '4 December 1983' } }
+        { key: { text: 'Date of birth' }, value: { text: '04 December 1983' } }
       ],
       centralAuthorityRows: [
         { key: { text: 'Country' }, value: { text: 'Canada' } },
@@ -8761,18 +8796,18 @@ router.get('/create-cases/:index', (req, res) => {
         {
           action: 'Submitted',
           by: 'david.watts',
-          at: '7 April 2026 at 9:15am'
+          at: '07 April 2026 at 9:15am'
         },
         {
           action: 'Rejected',
           by: 'emily.davis',
-          at: '7 April 2026 at 11:40am',
+          at: '07 April 2026 at 11:40am',
           note: 'Please clarify the temporary creditor and arrears wording.'
         },
         {
           action: 'Resubmitted',
           by: 'david.watts',
-          at: '7 April 2026 at 2:05pm'
+          at: '07 April 2026 at 2:05pm'
         }
       ],
       isApplicationJourney: false,
@@ -8781,7 +8816,7 @@ router.get('/create-cases/:index', (req, res) => {
         buildSummaryRow('Title', 'Mrs'),
         buildSummaryRow('First names', 'Anna'),
         buildSummaryRow('Last name', 'Nowak'),
-        buildSummaryRow('Date of birth', '8 June 1982'),
+        buildSummaryRow('Date of birth', '08 June 1982'),
         buildSummaryHtmlRow(
           'Address',
           formatLinesHtml(['Zlota 59', '00-120', 'Warszawa', 'Poland'])
@@ -8906,7 +8941,7 @@ router.get('/create-cases/:index', (req, res) => {
         {
           action: 'Submitted',
           by: 'joe.bloggs',
-          at: '6 April 2026 at 4:10pm'
+          at: '06 April 2026 at 4:10pm'
         }
       ],
       isApplicationJourney: false,
@@ -8937,7 +8972,7 @@ router.get('/create-cases/:index', (req, res) => {
           tag: 'Draft',
           rows: [
             [
-              { text: '7 January 2026' },
+              { text: '07 January 2026' },
               { text: 'Payable through the Court' },
               { text: 'Monthly' },
               { text: '£120.00' },
@@ -9097,7 +9132,7 @@ router.get('/create-cases/:index', (req, res) => {
       {
         action: 'Submitted',
         by: 'joe.bloggs',
-        at: '4 May 2026 at 10:15am'
+        at: '04 May 2026 at 10:15am'
       },
       {
         action: 'Deleted',
@@ -9263,7 +9298,7 @@ const activeCases = {
     caseType: 'REMO In',
     remoReference: '2008/REMO/56789012',
     businessUnit: 'Reading',
-    dateOfLastMovement: '2 May 2026',
+    dateOfLastMovement: '02 May 2026',
     dateArrearsUpdated: '16 October 2025',
     balance: '£180.00',
     arrears: '£180.00',
@@ -9366,7 +9401,7 @@ const activeCases = {
       title: 'Mr',
       firstNames: 'Cem',
       lastName: 'DEMIR',
-      dateOfBirth: '8 June 1970',
+      dateOfBirth: '08 June 1970',
       nationalInsuranceNumber: 'CD 11 22 33 B',
       otherPersonalInformation: null,
       mainEmail: 'cem.demir@example.com',
@@ -11598,7 +11633,8 @@ function canManageHearing(record, allowRejected = false) {
 }
 
 function formatHistoryHearingDate(dateString) {
-  if (/^\d{2}\/\d{2}\/\d{4}$/.test(dateString || '')) return dateString
+  const numericMatch = String(dateString || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+  if (numericMatch) return `${numericMatch[1].padStart(2, '0')}/${numericMatch[2].padStart(2, '0')}/${numericMatch[3]}`
   const match = String(dateString || '').match(/^(\d{1,2}) ([A-Za-z]+) (\d{4})$/)
   const months = {
     January: '01', February: '02', March: '03', April: '04', May: '05', June: '06',
@@ -11664,7 +11700,7 @@ function addActiveCaseVaryOrderDateError(errors, values, field, label, options =
     errors[field] = buildFieldError(options.missingMessage || `Enter ${label.toLowerCase()}`)
   } else if (dateResult.kind === 'invalid') {
     errors[field] = buildFieldError(
-      options.invalidMessage || `Enter a real ${label.toLowerCase()}, for example 1/4/2026`
+      options.invalidMessage || `Enter a real ${label.toLowerCase()}, for example 01/04/2026`
     )
   } else if (options.futureNotAllowed && isFutureDate(dateResult.date)) {
     errors[field] = buildFieldError('Date must be in the past')
@@ -11685,7 +11721,7 @@ function validateActiveCaseVaryOrder(values) {
     'Date of application',
     {
       futureNotAllowed: true,
-      invalidMessage: 'Enter a real application date, for example 1/4/2026'
+      invalidMessage: 'Enter a real application date, for example 01/04/2026'
     }
   )
 
@@ -11737,7 +11773,7 @@ function validateActiveCaseVaryOrder(values) {
     {
       optional: true,
       futureNotAllowed: true,
-      invalidMessage: 'Enter a real order date, for example 1/4/2026'
+      invalidMessage: 'Enter a real order date, for example 01/04/2026'
     }
   )
 
@@ -12046,7 +12082,7 @@ router.post('/active-case/:id/vary-or-revoke-order/check', (req, res, next) => {
     history[id] = history[id] || []
     history[id].unshift({
       date: getHistoryDateToday(), sortValue: Date.now(), user: 'Sarah Davis', type: 'Applications',
-      details: `MVARY | Hearing: ${application['vary-order-hearing-date']} - ${application['vary-order-hearing-court']}\n${application['vary-order-application-reason']}`
+      details: `MVARY | Hearing: ${formatHistoryHearingDate(application['vary-order-hearing-date'])} - ${application['vary-order-hearing-court']}\n${application['vary-order-application-reason']}`
     })
   }
   clearActiveCaseVaryOrderDraft(req, id)
@@ -12111,7 +12147,7 @@ function validateActiveCaseEnforcementAction(values) {
   if (hearingDate.kind === 'missing') {
     errors['enforcement-hearing-date'] = buildFieldError('Select a hearing date')
   } else if (hearingDate.kind === 'invalid') {
-    errors['enforcement-hearing-date'] = buildFieldError('Enter a real date, for example 1/4/2026')
+    errors['enforcement-hearing-date'] = buildFieldError('Enter a real date, for example 01/04/2026')
   }
   if (values['enforcement-hearing-time'] && !/^([01]\d|2[0-3]):[0-5]\d$/.test(values['enforcement-hearing-time'])) {
     errors['enforcement-hearing-time'] = buildFieldError('Enter time using the 24-hour clock, such as 09:00')
@@ -12249,7 +12285,7 @@ router.post('/active-case/:id/enforcement/check', (req, res, next) => {
   activeCase.enforcementHistory = activeCase.enforcementHistory || []
   activeCase.enforcementHistory.unshift({
     date: getHistoryDateToday(), sortValue: Date.now(), user: prototypeCurrentUserName, type: 'Enforcement actions',
-    details: `MSUMM | Hearing: ${values['enforcement-hearing-date']} - ${activeCase.enforcementAction.court}${values['enforcement-hearing-venue'] ? ` - ${values['enforcement-hearing-venue']}` : ''} - Case: ${activeCase.caseReference}${values['enforcement-reason'] ? `\n${values['enforcement-reason']}` : ''}`
+    details: `MSUMM | Hearing: ${formatHistoryHearingDate(values['enforcement-hearing-date'])} - ${activeCase.enforcementAction.court}${values['enforcement-hearing-venue'] ? ` - ${values['enforcement-hearing-venue']}` : ''} - Case: ${activeCase.caseReference}${values['enforcement-reason'] ? `\n${values['enforcement-reason']}` : ''}`
   })
   delete getActiveCaseEnforcementDrafts(req)[id]
   setActiveCaseSuccessMessage(req, `/active-case/${id}`, 'Enforcement action added.')
@@ -12416,7 +12452,7 @@ function getResultReviewHearingDate(entry) {
 
 function getResultReviewTimestamp() {
   return new Date().toLocaleString('en-GB', {
-    day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit',
+    day: '2-digit', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit',
     hour12: true, timeZone: 'Europe/London'
   })
 }
@@ -13059,7 +13095,7 @@ router.post('/active-case/:id/:category/hearing', (req, res, next) => {
   if (hasHearingChanges) {
     getActiveCaseHearingHistory(req, hearing.id).unshift({
       date: getHistoryDateToday(), sortValue: Date.now(), user: 'Sarah Davis', type: 'Notes',
-      details: `Hearing updated - ${hearing.hearingType} | Hearing ${values['hearing-date']} - ${values['hearing-court']}`
+      details: `Hearing updated - ${hearing.hearingType} | Hearing ${formatHistoryHearingDate(values['hearing-date'])} - ${values['hearing-court']}`
     })
   }
   setActiveCaseSuccessMessage(req, `/active-case/${hearing.id}`, `${hearing.categoryLabel} hearing updated.`)
@@ -13094,7 +13130,7 @@ router.post('/active-case/:id/:category/hearing/delete', (req, res, next) => {
     ? 'MVARY' : (hearing.record.type.match(/\(([^)]+)\)/) || [])[1] || hearing.record.type)
   history.unshift({
     date: getHistoryDateToday(), sortValue: Date.now(), user: 'Sarah Davis', type: 'Notes',
-    details: `Hearing deleted - ${code} | Hearing ${hearing.formValues['hearing-date']} - ${hearing.formValues['hearing-court']}`,
+    details: `Hearing deleted - ${code} | Hearing ${formatHistoryHearingDate(hearing.formValues['hearing-date'])} - ${hearing.formValues['hearing-court']}`,
     reason
   })
   if (hearing.category === 'application') {
@@ -13415,12 +13451,14 @@ router.get('/active-case/:id/reactivate-account', (req, res) => {
   if (!activeCase) return res.redirect('/create-cases?tab=approved')
   if (!isInactiveCaseAccount(activeCase)) return res.redirect(`/active-case/${id}`)
 
+  const fromOrders = req.query.from === 'orders'
+  if (!fromOrders) delete req.session.data.inactiveAccountAmendmentDestinations?.[id]
   return res.render('active-case/reactivate-account', {
     accountNumber: activeCase.accountNumber || activeCase.caseReference,
     accountName: getAccountHeaderName(activeCase.respondent, activeCase.respondentName),
     manualReactivation: true,
-    formAction: `/active-case/${id}/reactivate-account`,
-    cancelHref: `/active-case/${id}`
+    formAction: `/active-case/${id}/reactivate-account${fromOrders ? '?from=orders' : ''}`,
+    cancelHref: `/active-case/${id}${fromOrders ? '?tab=orders' : ''}`
   })
 })
 
@@ -13430,6 +13468,10 @@ router.post('/active-case/:id/reactivate-account', (req, res, next) => {
   if (!activeCase) return res.redirect('/create-cases?tab=approved')
   if (!isInactiveCaseAccount(activeCase)) return res.redirect(`/active-case/${id}`)
 
+  const destination = req.query.from === 'orders'
+    ? req.session.data.inactiveAccountAmendmentDestinations?.[id] : null
+  delete req.session.data.inactiveAccountAmendmentDestinations?.[id]
+  clearInactiveAccountOrderDraft(req, id)
   activeCase.manuallyReactivated = true
   delete activeCase.automaticallyDeactivated
   activeCase.accountClosureHistory = [{
@@ -13437,7 +13479,7 @@ router.post('/active-case/:id/reactivate-account', (req, res, next) => {
     type: 'Amendments', details: 'Account reactivated.'
   }, ...(activeCase.accountClosureHistory || [])]
   setActiveCaseSuccessMessage(req, `/active-case/${id}`, 'Account reactivated.')
-  return redirectWithSessionSave(req, res, next, `/active-case/${id}`)
+  return redirectWithSessionSave(req, res, next, destination || `/active-case/${id}`)
 })
 
 router.all('/active-case/:id/close-account', (req, res) => {
@@ -16255,14 +16297,14 @@ function getMajorCreditorAccountByCode(majorCreditorCode) {
 // bu=business unit, ct=case type, dolm=date of last movement, payout=awaiting payout
 const searchData = [
   { id: 5, caseRef: '05000215T', remoRef: '2008/REMO/56789012',
-    status: 'Active', bu: 'Reading', arrears: '£180.00', ct: 'REMO In', dolm: '2 May 2026',
+    status: 'Active', bu: 'Reading', arrears: '£180.00', ct: 'REMO In', dolm: '02 May 2026',
     r: { ln: 'POPA', fn: 'Andrei', ti: 'Mr', dob: '15 March 1975 (Age 51)', ni: 'AB 98 76 54 C', a1: '45 Park Road', city: 'Newbury', cy: 'Berkshire', pc: 'RG14 1BB', email: 'andrei.popa@example.com', tel: '07700 900123', restr: false },
     a: { id: 51, ln: 'POPA', fn: 'Alina', ti: 'Mrs', dob: '22 April 1979 (Age 47)', payout: '£0.00', a1: '14 Elm Close', city: 'Newbury', cy: 'Berkshire', pc: 'RG14 2PQ', email: 'alina.popa@example.com', tel: '07700 900123', restr: true },
     mc: [{ id: 52, ln: 'POPA', fn: 'Mira', dob: '10 March 2013 (Age 13)', payout: '£0.00' }] },
 
   { id: 6, caseRef: '06000387W', remoRef: '2010/REMO/34567890',
     status: 'Active', bu: 'Bury St Edmunds', arrears: '£0.00', ct: 'REMO Out', dolm: '30 April 2026',
-    r: { ln: 'DEMIR', fn: 'Cem', ti: 'Mr', dob: '8 June 1970 (Age 55)', ni: 'CD 11 22 33 B', a1: '22 Victoria Street', city: 'Brighton', cy: 'East Sussex', pc: 'BN1 3HQ', email: 'cem.demir@example.com', tel: '07700 900456', restr: true },
+    r: { ln: 'DEMIR', fn: 'Cem', ti: 'Mr', dob: '08 June 1970 (Age 55)', ni: 'CD 11 22 33 B', a1: '22 Victoria Street', city: 'Brighton', cy: 'East Sussex', pc: 'BN1 3HQ', email: 'cem.demir@example.com', tel: '07700 900456', restr: true },
     a: { id: 61, ln: 'YILMAZ', fn: 'Elif', ti: 'Mrs', dob: '14 August 1972 (Age 53)', payout: '£180.00', a1: '8 Meadow Lane', city: 'Brighton', cy: 'East Sussex', pc: 'BN1 7RR', email: 'elif.yilmaz@example.com', tel: '07700 900456', restr: true },
     mc: [{ id: 63, ln: 'DEMIR', fn: 'Leyla', dob: '12 May 2011 (Age 15)', payout: '£95.00' }] },
 
@@ -16273,42 +16315,42 @@ const searchData = [
     mc: [] },
 
   { id: 10, caseRef: '10000101S', remoRef: '2014/REMO/10000101',
-    status: 'Active', bu: 'Reading', arrears: '£240.00', ct: 'REMO In', dolm: '5 May 2026',
+    status: 'Active', bu: 'Reading', arrears: '£240.00', ct: 'REMO In', dolm: '05 May 2026',
     r: { ln: 'KOWALSKI', fn: 'Marek', ti: 'Mr', dob: '15 January 1975 (Age 51)', ni: 'AB 12 34 56 A', a1: '12 Oak Street', city: 'Reading', cy: 'Berkshire', pc: 'RG1 1AA', email: 'marek.kowalski@example.com', tel: '07700 900100', restr: false },
     a: { id: 100, ln: 'KOWALSKI', fn: 'Ewa', ti: 'Mrs', dob: '22 March 1978 (Age 48)', payout: '£0.00', a1: '15 Elm Avenue', city: 'Reading', cy: 'Berkshire', pc: 'RG1 2AA', email: 'ewa.kowalski@example.com', tel: '07700 900101', restr: false },
     mc: [{ id: 201, ln: 'KOWALSKI', fn: 'Oskar', dob: '15 April 2015 (Age 11)', payout: '£0.00' }] },
 
   { id: 11, caseRef: '11000201S', remoRef: '2016/REMO/11000201',
     status: 'Active', bu: 'Bristol', arrears: '£0.00', ct: 'REMO Out', dolm: '28 April 2026',
-    r: { ln: 'NOVOTNY', fn: 'Matej', ti: 'Mr', dob: '8 April 1968 (Age 58)', ni: 'CD 23 45 67 B', a1: '3 Park Street', city: 'Bristol', cy: 'City of Bristol', pc: 'BS1 1AA', email: 'matej.novotny@example.com', tel: '07700 900110', restr: false },
+    r: { ln: 'NOVOTNY', fn: 'Matej', ti: 'Mr', dob: '08 April 1968 (Age 58)', ni: 'CD 23 45 67 B', a1: '3 Park Street', city: 'Bristol', cy: 'City of Bristol', pc: 'BS1 1AA', email: 'matej.novotny@example.com', tel: '07700 900110', restr: false },
     a: { id: 101, ln: 'HORVATH', fn: 'Katarina', ti: 'Mrs', dob: '14 September 1971 (Age 54)', payout: '£0.00', a1: '7 Queen Square', city: 'Bristol', cy: 'City of Bristol', pc: 'BS1 2AA', email: 'katarina.horvath@example.com', tel: '07700 900111', restr: false },
     mc: [] },
 
   { id: 12, caseRef: '12000301S', remoRef: '2013/REMO/12000301',
-    status: 'Active', bu: 'Birmingham', arrears: '£180.00', ct: 'REMO In', dolm: '1 May 2026',
+    status: 'Active', bu: 'Birmingham', arrears: '£180.00', ct: 'REMO In', dolm: '01 May 2026',
     r: { ln: 'NOWAK', fn: 'Piotr', ti: 'Mr', dob: '22 September 1980 (Age 45)', ni: 'EF 34 56 78 C', a1: '25 Corporation Street', city: 'Birmingham', cy: 'West Midlands', pc: 'B2 1AA', email: 'piotr.nowak@example.com', tel: '07700 900120', restr: false },
-    a: { id: 102, ln: 'NOWAK', fn: 'Anna', ti: 'Mrs', dob: '5 July 1983 (Age 42)', payout: '£0.00', a1: '14 Broad Street', city: 'Birmingham', cy: 'West Midlands', pc: 'B1 1AA', email: 'anna.nowak@example.com', tel: '07700 900121', restr: false },
+    a: { id: 102, ln: 'NOWAK', fn: 'Anna', ti: 'Mrs', dob: '05 July 1983 (Age 42)', payout: '£0.00', a1: '14 Broad Street', city: 'Birmingham', cy: 'West Midlands', pc: 'B1 1AA', email: 'anna.nowak@example.com', tel: '07700 900121', restr: false },
     mc: [
       { id: 202, ln: 'NOWAK', fn: 'Lena', dob: '22 June 2012 (Age 13)', payout: '£0.00' },
-      { id: 203, ln: 'NOWAK', fn: 'Tomasz', dob: '8 February 2017 (Age 9)', payout: '£0.00' }
+      { id: 203, ln: 'NOWAK', fn: 'Tomasz', dob: '08 February 2017 (Age 9)', payout: '£0.00' }
     ] },
 
   { id: 13, caseRef: '13000401A', remoRef: '2015/REMO/13000401',
     status: 'Suspended', bu: 'London', arrears: '£640.00', ct: 'REMO In', dolm: '15 April 2026',
-    r: { ln: 'DIMITROV', fn: 'Nikolai', ti: 'Mr', dob: '3 July 1971 (Age 54)', ni: 'GH 45 67 89 D', a1: '45 Fleet Street', city: 'London', cy: null, pc: 'EC4A 1AA', email: 'nikolai.dimitrov@example.com', tel: '07700 900130', restr: false },
+    r: { ln: 'DIMITROV', fn: 'Nikolai', ti: 'Mr', dob: '03 July 1971 (Age 54)', ni: 'GH 45 67 89 D', a1: '45 Fleet Street', city: 'London', cy: null, pc: 'EC4A 1AA', email: 'nikolai.dimitrov@example.com', tel: '07700 900130', restr: false },
     a: { id: 103, ln: 'PETROVA', fn: 'Irina', ti: 'Ms', dob: '28 October 1975 (Age 50)', payout: '£0.00', a1: '8 The Strand', city: 'London', cy: null, pc: 'WC2N 1AA', email: 'irina.petrova@example.com', tel: '07700 900131', restr: false },
     mc: [{ id: 204, ln: 'DIMITROV', fn: 'Mila', dob: '10 November 2014 (Age 11)', payout: '£0.00' }] },
 
   { id: 14, caseRef: '14000501S', remoRef: '2017/REMO/14000501',
-    status: 'Active', bu: 'Manchester', arrears: '£0.00', ct: 'REMO Out', dolm: '3 May 2026',
+    status: 'Active', bu: 'Manchester', arrears: '£0.00', ct: 'REMO Out', dolm: '03 May 2026',
     r: { ln: 'BALOGH', fn: 'Janos', ti: 'Mr', dob: '11 November 1977 (Age 48)', ni: 'IJ 56 78 90 A', a1: '18 Deansgate', city: 'Manchester', cy: 'Greater Manchester', pc: 'M3 1AA', email: 'janos.balogh@example.com', tel: '07700 900140', restr: false },
     a: { id: 104, ln: 'KOVACS', fn: 'Eszter', ti: 'Mrs', dob: '11 January 1980 (Age 46)', payout: '£0.00', a1: '32 Market Street', city: 'Manchester', cy: 'Greater Manchester', pc: 'M1 1AA', email: 'eszter.kovacs@example.com', tel: '07700 900141', restr: false },
-    mc: [{ id: 205, ln: 'BALOGH', fn: 'Hanna', dob: '3 September 2016 (Age 9)', payout: '£0.00' }] },
+    mc: [{ id: 205, ln: 'BALOGH', fn: 'Hanna', dob: '03 September 2016 (Age 9)', payout: '£0.00' }] },
 
   { id: 15, caseRef: '15000601B', remoRef: '2012/REMO/15000601',
     status: 'Active', bu: 'Leeds', arrears: '£0.00', ct: 'REMO In', dolm: '20 April 2026',
     r: { ln: 'RUSU', fn: 'Mihai', ti: 'Mr', dob: '25 March 1973 (Age 53)', ni: 'KL 67 89 01 B', a1: '5 Briggate', city: 'Leeds', cy: 'West Yorkshire', pc: 'LS1 1AA', email: 'mihai.rusu@example.com', tel: '07700 900150', restr: false },
-    a: { id: 105, ln: 'RUSU', fn: 'Ioana', ti: 'Mrs', dob: '7 April 1976 (Age 50)', payout: '£0.00', a1: '9 The Headrow', city: 'Leeds', cy: 'West Yorkshire', pc: 'LS1 2AA', email: 'ioana.rusu@example.com', tel: '07700 900151', restr: false },
+    a: { id: 105, ln: 'RUSU', fn: 'Ioana', ti: 'Mrs', dob: '07 April 1976 (Age 50)', payout: '£0.00', a1: '9 The Headrow', city: 'Leeds', cy: 'West Yorkshire', pc: 'LS1 2AA', email: 'ioana.rusu@example.com', tel: '07700 900151', restr: false },
     mc: [] },
 
   { id: 16, caseRef: '16000701C', remoRef: '2018/REMO/16000701',
@@ -16318,9 +16360,9 @@ const searchData = [
     mc: [] },
 
   { id: 17, caseRef: '17000801D', remoRef: '2014/REMO/17000801',
-    status: 'Active', bu: 'Sheffield', arrears: '£80.00', ct: 'REMO In', dolm: '7 May 2026',
-    r: { ln: 'HORVAT', fn: 'Luka', ti: 'Mr', dob: '4 February 1979 (Age 47)', ni: 'OP 89 01 23 D', a1: '11 Fargate', city: 'Sheffield', cy: 'South Yorkshire', pc: 'S1 1AA', email: 'luka.horvat@example.com', tel: '07700 900170', restr: false },
-    a: { id: 107, ln: 'HORVAT', fn: 'Maja', ti: 'Mrs', dob: '3 June 1982 (Age 43)', payout: '£0.00', a1: '6 High Street', city: 'Sheffield', cy: 'South Yorkshire', pc: 'S1 2AA', email: 'maja.horvat@example.com', tel: '07700 900171', restr: false },
+    status: 'Active', bu: 'Sheffield', arrears: '£80.00', ct: 'REMO In', dolm: '07 May 2026',
+    r: { ln: 'HORVAT', fn: 'Luka', ti: 'Mr', dob: '04 February 1979 (Age 47)', ni: 'OP 89 01 23 D', a1: '11 Fargate', city: 'Sheffield', cy: 'South Yorkshire', pc: 'S1 1AA', email: 'luka.horvat@example.com', tel: '07700 900170', restr: false },
+    a: { id: 107, ln: 'HORVAT', fn: 'Maja', ti: 'Mrs', dob: '03 June 1982 (Age 43)', payout: '£0.00', a1: '6 High Street', city: 'Sheffield', cy: 'South Yorkshire', pc: 'S1 2AA', email: 'maja.horvat@example.com', tel: '07700 900171', restr: false },
     mc: [{ id: 206, ln: 'HORVAT', fn: 'Ivan', dob: '17 January 2013 (Age 13)', payout: '£0.00' }] },
 
   { id: 18, caseRef: '18000901E', remoRef: '2016/REMO/18000901',
@@ -16334,18 +16376,18 @@ const searchData = [
     r: { ln: 'ZIELINSKI', fn: 'Pawel', ti: 'Mr', dob: '16 December 1969 (Age 56)', ni: 'ST 01 23 45 B', a1: '3 Angel Hill', city: 'Bury St Edmunds', cy: 'Suffolk', pc: 'IP33 1AA', email: 'pawel.zielinski@example.com', tel: '07700 900190', restr: false },
     a: { id: 109, ln: 'ZIELINSKI', fn: 'Magda', ti: 'Mrs', dob: '18 August 1972 (Age 53)', payout: '£0.00', a1: '17 Abbeygate Street', city: 'Bury St Edmunds', cy: 'Suffolk', pc: 'IP33 2AA', email: 'magda.zielinski@example.com', tel: '07700 900191', restr: false },
     mc: [
-      { id: 207, ln: 'ZIELINSKI', fn: 'Kasia', dob: '5 August 2010 (Age 15)', payout: '£0.00' },
+      { id: 207, ln: 'ZIELINSKI', fn: 'Kasia', dob: '05 August 2010 (Age 15)', payout: '£0.00' },
       { id: 208, ln: 'ZIELINSKI', fn: 'Milosz', dob: '28 March 2014 (Age 12)', payout: '£0.00' }
     ] },
 
   { id: 20, caseRef: '20001101G', remoRef: '2015/REMO/20001101',
-    status: 'Active', bu: 'Reading', arrears: '£120.00', ct: 'REMO Out', dolm: '6 May 2026',
-    r: { ln: 'PAVLOV', fn: 'Sergei', ti: 'Mr', dob: '7 May 1981 (Age 45)', ni: 'UV 12 34 56 C', a1: '28 Church Road', city: 'Reading', cy: 'Berkshire', pc: 'RG1 3AA', email: 'sergei.pavlov@example.com', tel: '07700 900200', restr: false },
+    status: 'Active', bu: 'Reading', arrears: '£120.00', ct: 'REMO Out', dolm: '06 May 2026',
+    r: { ln: 'PAVLOV', fn: 'Sergei', ti: 'Mr', dob: '07 May 1981 (Age 45)', ni: 'UV 12 34 56 C', a1: '28 Church Road', city: 'Reading', cy: 'Berkshire', pc: 'RG1 3AA', email: 'sergei.pavlov@example.com', tel: '07700 900200', restr: false },
     a: { id: 110, ln: 'PAVLOV', fn: 'Anya', ti: 'Mrs', dob: '30 December 1985 (Age 40)', payout: '£0.00', a1: '6 London Road', city: 'Reading', cy: 'Berkshire', pc: 'RG1 4AA', email: 'anya.pavlov@example.com', tel: '07700 900201', restr: false },
     mc: [] },
 
   { id: 21, caseRef: '21001201H', remoRef: '2017/REMO/21001201',
-    status: 'Active', bu: 'Bristol', arrears: '£0.00', ct: 'REMO In', dolm: '2 May 2026',
+    status: 'Active', bu: 'Bristol', arrears: '£0.00', ct: 'REMO In', dolm: '02 May 2026',
     r: { ln: 'PETRESCU', fn: 'Victor', ti: 'Mr', dob: '20 January 1974 (Age 52)', ni: 'WX 23 45 67 D', a1: '18 College Road', city: 'Bristol', cy: 'City of Bristol', pc: 'BS8 1AA', email: 'victor.petrescu@example.com', tel: '07700 900210', restr: false },
     a: { id: 111, ln: 'PETRESCU', fn: 'Daria', ti: 'Mrs', dob: '14 March 1977 (Age 49)', payout: '£0.00', a1: '4 Park Street', city: 'Bristol', cy: 'City of Bristol', pc: 'BS1 3AA', email: 'daria.petrescu@example.com', tel: '07700 900211', restr: false },
     mc: [] },
@@ -16357,34 +16399,34 @@ const searchData = [
     mc: [{ id: 209, ln: 'SOKOLOV', fn: 'Nina', dob: '12 December 2015 (Age 10)', payout: '£0.00' }] },
 
   { id: 23, caseRef: '23001401J', remoRef: '2018/REMO/23001401',
-    status: 'Active', bu: 'London', arrears: '£0.00', ct: 'REMO In', dolm: '8 May 2026',
-    r: { ln: 'IVANOV', fn: 'Mikhail', ti: 'Mr', dob: '5 August 1983 (Age 42)', ni: 'AB 45 67 89 B', a1: '31 Aldgate High Street', city: 'London', cy: null, pc: 'EC3N 1AA', email: 'mikhail.ivanov@example.com', tel: '07700 900230', restr: false },
-    a: { id: 113, ln: 'IVANOV', fn: 'Anastasia', ti: 'Mrs', dob: '9 July 1984 (Age 41)', payout: '£0.00', a1: '12 Bishopsgate', city: 'London', cy: null, pc: 'EC2M 1AA', email: 'anastasia.ivanov@example.com', tel: '07700 900231', restr: false },
+    status: 'Active', bu: 'London', arrears: '£0.00', ct: 'REMO In', dolm: '08 May 2026',
+    r: { ln: 'IVANOV', fn: 'Mikhail', ti: 'Mr', dob: '05 August 1983 (Age 42)', ni: 'AB 45 67 89 B', a1: '31 Aldgate High Street', city: 'London', cy: null, pc: 'EC3N 1AA', email: 'mikhail.ivanov@example.com', tel: '07700 900230', restr: false },
+    a: { id: 113, ln: 'IVANOV', fn: 'Anastasia', ti: 'Mrs', dob: '09 July 1984 (Age 41)', payout: '£0.00', a1: '12 Bishopsgate', city: 'London', cy: null, pc: 'EC2M 1AA', email: 'anastasia.ivanov@example.com', tel: '07700 900231', restr: false },
     mc: [] },
 
   { id: 24, caseRef: '24001501K', remoRef: '2014/REMO/24001501',
     status: 'Inactive', bu: 'Manchester', arrears: '£160.00', ct: 'REMO Out', dolm: '24 April 2026',
     r: { ln: 'MARIN', fn: 'Gheorghe', ti: 'Mr', dob: '30 September 1965 (Age 60)', ni: 'CD 56 78 90 C', a1: '5 Oxford Road', city: 'Manchester', cy: 'Greater Manchester', pc: 'M1 2AA', email: 'gheorghe.marin@example.com', tel: '07700 900240', restr: false },
-    a: { id: 114, ln: 'MARIN', fn: 'Sorina', ti: 'Mrs', dob: '1 May 1968 (Age 58)', payout: '£0.00', a1: '23 Deansgate', city: 'Manchester', cy: 'Greater Manchester', pc: 'M3 2AA', email: 'sorina.marin@example.com', tel: '07700 900241', restr: false },
+    a: { id: 114, ln: 'MARIN', fn: 'Sorina', ti: 'Mrs', dob: '01 May 1968 (Age 58)', payout: '£0.00', a1: '23 Deansgate', city: 'Manchester', cy: 'Greater Manchester', pc: 'M3 2AA', email: 'sorina.marin@example.com', tel: '07700 900241', restr: false },
     mc: [] },
 
   { id: 25, caseRef: '25001601L', remoRef: '2016/REMO/25001601',
-    status: 'Active', bu: 'Leeds', arrears: '£0.00', ct: 'REMO In', dolm: '4 May 2026',
+    status: 'Active', bu: 'Leeds', arrears: '£0.00', ct: 'REMO In', dolm: '04 May 2026',
     r: { ln: 'DVORAK', fn: 'Karel', ti: 'Mr', dob: '18 April 1978 (Age 48)', ni: 'EF 67 89 01 D', a1: '14 Park Row', city: 'Leeds', cy: 'West Yorkshire', pc: 'LS1 3AA', email: 'karel.dvorak@example.com', tel: '07700 900250', restr: false },
     a: { id: 115, ln: 'DVORAK', fn: 'Jana', ti: 'Mrs', dob: '16 November 1981 (Age 44)', payout: '£0.00', a1: '3 City Square', city: 'Leeds', cy: 'West Yorkshire', pc: 'LS1 4AA', email: 'jana.dvorak@example.com', tel: '07700 900251', restr: false },
     mc: [
-      { id: 210, ln: 'DVORAK', fn: 'Adam', dob: '9 July 2011 (Age 14)', payout: '£0.00' },
+      { id: 210, ln: 'DVORAK', fn: 'Adam', dob: '09 July 2011 (Age 14)', payout: '£0.00' },
       { id: 211, ln: 'DVORAK', fn: 'Tereza', dob: '21 February 2016 (Age 10)', payout: '£0.00' }
     ] },
 
   { id: 26, caseRef: '26001701M', remoRef: '2013/REMO/26001701',
     status: 'Active', bu: 'Newcastle', arrears: '£440.00', ct: 'REMO Out', dolm: '12 April 2026',
-    r: { ln: 'JOVANOVIC', fn: 'Milan', ti: 'Mr', dob: '9 June 1970 (Age 55)', ni: 'GH 78 90 12 A', a1: '8 Pilgrim Street', city: 'Newcastle upon Tyne', cy: 'Tyne and Wear', pc: 'NE1 3AA', email: 'milan.jovanovic@example.com', tel: '07700 900260', restr: false },
-    a: { id: 116, ln: 'JOVANOVIC', fn: 'Milica', ti: 'Mrs', dob: '8 February 1973 (Age 53)', payout: '£0.00', a1: '19 Grey Street', city: 'Newcastle upon Tyne', cy: 'Tyne and Wear', pc: 'NE1 4AA', email: 'milica.jovanovic@example.com', tel: '07700 900261', restr: false },
+    r: { ln: 'JOVANOVIC', fn: 'Milan', ti: 'Mr', dob: '09 June 1970 (Age 55)', ni: 'GH 78 90 12 A', a1: '8 Pilgrim Street', city: 'Newcastle upon Tyne', cy: 'Tyne and Wear', pc: 'NE1 3AA', email: 'milan.jovanovic@example.com', tel: '07700 900260', restr: false },
+    a: { id: 116, ln: 'JOVANOVIC', fn: 'Milica', ti: 'Mrs', dob: '08 February 1973 (Age 53)', payout: '£0.00', a1: '19 Grey Street', city: 'Newcastle upon Tyne', cy: 'Tyne and Wear', pc: 'NE1 4AA', email: 'milica.jovanovic@example.com', tel: '07700 900261', restr: false },
     mc: [] },
 
   { id: 27, caseRef: '27001801N', remoRef: '2015/REMO/27001801',
-    status: 'Active', bu: 'Sheffield', arrears: '£0.00', ct: 'REMO In', dolm: '9 May 2026',
+    status: 'Active', bu: 'Sheffield', arrears: '£0.00', ct: 'REMO In', dolm: '09 May 2026',
     r: { ln: 'BALAN', fn: 'Sorin', ti: 'Mr', dob: '23 February 1985 (Age 41)', ni: 'IJ 89 01 23 B', a1: '3 Pinstone Street', city: 'Sheffield', cy: 'South Yorkshire', pc: 'S1 3AA', email: 'sorin.balan@example.com', tel: '07700 900270', restr: false },
     a: { id: 117, ln: 'BALAN', fn: 'Lidia', ti: 'Mrs', dob: '20 June 1988 (Age 37)', payout: '£0.00', a1: '15 Norfolk Street', city: 'Sheffield', cy: 'South Yorkshire', pc: 'S1 4AA', email: 'lidia.balan@example.com', tel: '07700 900271', restr: false },
     mc: [] },
@@ -16392,12 +16434,12 @@ const searchData = [
   { id: 28, caseRef: '28001901O', remoRef: '2017/REMO/28001901',
     status: 'Suspended', bu: 'Exeter', arrears: '£720.00', ct: 'REMO Out', dolm: '17 April 2026',
     r: { ln: 'MOROZ', fn: 'Anton', ti: 'Mr', dob: '14 July 1967 (Age 58)', ni: 'KL 90 12 34 C', a1: '22 Paris Street', city: 'Exeter', cy: 'Devon', pc: 'EX1 1AA', email: 'anton.moroz@example.com', tel: '07700 900280', restr: false },
-    a: { id: 118, ln: 'LEBED', fn: 'Nadia', ti: 'Mrs', dob: '4 January 1970 (Age 56)', payout: '£0.00', a1: '7 Queen Street', city: 'Exeter', cy: 'Devon', pc: 'EX4 3AA', email: 'nadia.lebed@example.com', tel: '07700 900281', restr: false },
-    mc: [{ id: 212, ln: 'MOROZ', fn: 'Sofia', dob: '4 June 2018 (Age 7)', payout: '£0.00' }] },
+    a: { id: 118, ln: 'LEBED', fn: 'Nadia', ti: 'Mrs', dob: '04 January 1970 (Age 56)', payout: '£0.00', a1: '7 Queen Street', city: 'Exeter', cy: 'Devon', pc: 'EX4 3AA', email: 'nadia.lebed@example.com', tel: '07700 900281', restr: false },
+    mc: [{ id: 212, ln: 'MOROZ', fn: 'Sofia', dob: '04 June 2018 (Age 7)', payout: '£0.00' }] },
 
   { id: 29, caseRef: '29002001P', remoRef: '2012/REMO/29002001',
     status: 'Active', bu: 'Bury St Edmunds', arrears: '£60.00', ct: 'REMO In', dolm: '11 May 2026',
-    r: { ln: 'SHEVCHENKO', fn: 'Mykola', ti: 'Mr', dob: '1 December 1982 (Age 43)', ni: 'MN 01 23 45 D', a1: '9 Cornhill', city: 'Bury St Edmunds', cy: 'Suffolk', pc: 'IP33 3AA', email: 'mykola.shevchenko@example.com', tel: '07700 900290', restr: false },
+    r: { ln: 'SHEVCHENKO', fn: 'Mykola', ti: 'Mr', dob: '01 December 1982 (Age 43)', ni: 'MN 01 23 45 D', a1: '9 Cornhill', city: 'Bury St Edmunds', cy: 'Suffolk', pc: 'IP33 3AA', email: 'mykola.shevchenko@example.com', tel: '07700 900290', restr: false },
     a: { id: 119, ln: 'BONDAR', fn: 'Oksana', ti: 'Mrs', dob: '27 August 1976 (Age 49)', payout: '£0.00', a1: '28 Risbygate Street', city: 'Bury St Edmunds', cy: 'Suffolk', pc: 'IP33 4AA', email: 'oksana.bondar@example.com', tel: '07700 900291', restr: false },
     mc: [] },
 
@@ -16409,7 +16451,7 @@ const searchData = [
 
   { id: 31, caseRef: '31002201R', remoRef: '2014/REMO/31002201',
     status: 'Active', bu: 'Bristol', arrears: '£200.00', ct: 'REMO In', dolm: '10 May 2026',
-    r: { ln: 'KRAWCZYK', fn: 'Tadeusz', ti: 'Mr', dob: '8 January 1969 (Age 57)', ni: 'QR 23 45 67 B', a1: '5 Redcliff Street', city: 'Bristol', cy: 'City of Bristol', pc: 'BS1 4AA', email: 'tadeusz.krawczyk@example.com', tel: '07700 900310', restr: false },
+    r: { ln: 'KRAWCZYK', fn: 'Tadeusz', ti: 'Mr', dob: '08 January 1969 (Age 57)', ni: 'QR 23 45 67 B', a1: '5 Redcliff Street', city: 'Bristol', cy: 'City of Bristol', pc: 'BS1 4AA', email: 'tadeusz.krawczyk@example.com', tel: '07700 900310', restr: false },
     a: { id: 121, ln: 'WOJCIK', fn: 'Alicja', ti: 'Mrs', dob: '29 October 1986 (Age 39)', payout: '£0.00', a1: '12 Victoria Street', city: 'Bristol', cy: 'City of Bristol', pc: 'BS1 5AA', email: 'alicja.wojcik@example.com', tel: '07700 900311', restr: false },
     mc: [{ id: 213, ln: 'KRAWCZYK', fn: 'Filip', dob: '30 October 2013 (Age 12)', payout: '£0.00' }] },
 
@@ -16421,17 +16463,17 @@ const searchData = [
 
   { id: 33, caseRef: '33002401T', remoRef: '2013/REMO/33002401',
     status: 'Active', bu: 'London', arrears: '£300.00', ct: 'REMO In', dolm: '12 May 2026',
-    r: { ln: 'KARPOV', fn: 'Oleg', ti: 'Mr', dob: '3 April 1984 (Age 42)', ni: 'UV 45 67 89 D', a1: '9 Cheapside', city: 'London', cy: null, pc: 'EC2V 1AA', email: 'oleg.karpov@example.com', tel: '07700 900330', restr: false },
+    r: { ln: 'KARPOV', fn: 'Oleg', ti: 'Mr', dob: '03 April 1984 (Age 42)', ni: 'UV 45 67 89 D', a1: '9 Cheapside', city: 'London', cy: null, pc: 'EC2V 1AA', email: 'oleg.karpov@example.com', tel: '07700 900330', restr: false },
     a: { id: 123, ln: 'MIKHAILOVA', fn: 'Vera', ti: 'Mrs', dob: '25 July 1982 (Age 43)', payout: '£0.00', a1: '21 Old Bailey', city: 'London', cy: null, pc: 'EC4M 1AA', email: 'vera.mikhailova@example.com', tel: '07700 900331', restr: false },
     mc: [
       { id: 214, ln: 'KARPOV', fn: 'Masha', dob: '15 March 2012 (Age 14)', payout: '£0.00' },
-      { id: 215, ln: 'KARPOV', fn: 'Lev', dob: '8 November 2015 (Age 10)', payout: '£0.00' }
+      { id: 215, ln: 'KARPOV', fn: 'Lev', dob: '08 November 2015 (Age 10)', payout: '£0.00' }
     ] },
 
   { id: 34, caseRef: '34002501U', remoRef: '2015/REMO/34002501',
     status: 'Active', bu: 'Manchester', arrears: '£0.00', ct: 'REMO Out', dolm: '23 April 2026',
     r: { ln: 'BOGDANOV', fn: 'Yuri', ti: 'Mr', dob: '19 September 1971 (Age 54)', ni: 'WX 56 78 90 A', a1: '33 Piccadilly', city: 'Manchester', cy: 'Greater Manchester', pc: 'M1 3AA', email: 'yuri.bogdanov@example.com', tel: '07700 900340', restr: false },
-    a: { id: 124, ln: 'KUZNETSOVA', fn: 'Galina', ti: 'Mrs', dob: '6 December 1978 (Age 47)', payout: '£0.00', a1: "11 St Ann's Square", city: 'Manchester', cy: 'Greater Manchester', pc: 'M2 1AA', email: 'galina.kuznetsova@example.com', tel: '07700 900341', restr: false },
+    a: { id: 124, ln: 'KUZNETSOVA', fn: 'Galina', ti: 'Mrs', dob: '06 December 1978 (Age 47)', payout: '£0.00', a1: "11 St Ann's Square", city: 'Manchester', cy: 'Greater Manchester', pc: 'M2 1AA', email: 'galina.kuznetsova@example.com', tel: '07700 900341', restr: false },
     mc: [] },
 
   { id: 35, caseRef: '35002601V', remoRef: '2017/REMO/35002601',
@@ -16442,12 +16484,12 @@ const searchData = [
 
   { id: 36, caseRef: '36002701W', remoRef: '2012/REMO/36002701',
     status: 'Active', bu: 'Newcastle', arrears: '£140.00', ct: 'REMO Out', dolm: '26 April 2026',
-    r: { ln: 'KOVALENKO', fn: 'Dmytro', ti: 'Mr', dob: '6 August 1975 (Age 50)', ni: 'AB 78 90 12 C', a1: '12 Quayside', city: 'Newcastle upon Tyne', cy: 'Tyne and Wear', pc: 'NE1 5AA', email: 'dmytro.kovalenko@example.com', tel: '07700 900360', restr: false },
-    a: { id: 126, ln: 'TKACHENKO', fn: 'Olena', ti: 'Mrs', dob: '2 May 1983 (Age 42)', payout: '£0.00', a1: '5 Sandyford Road', city: 'Newcastle upon Tyne', cy: 'Tyne and Wear', pc: 'NE1 6AA', email: 'olena.tkachenko@example.com', tel: '07700 900361', restr: false },
+    r: { ln: 'KOVALENKO', fn: 'Dmytro', ti: 'Mr', dob: '06 August 1975 (Age 50)', ni: 'AB 78 90 12 C', a1: '12 Quayside', city: 'Newcastle upon Tyne', cy: 'Tyne and Wear', pc: 'NE1 5AA', email: 'dmytro.kovalenko@example.com', tel: '07700 900360', restr: false },
+    a: { id: 126, ln: 'TKACHENKO', fn: 'Olena', ti: 'Mrs', dob: '02 May 1983 (Age 42)', payout: '£0.00', a1: '5 Sandyford Road', city: 'Newcastle upon Tyne', cy: 'Tyne and Wear', pc: 'NE1 6AA', email: 'olena.tkachenko@example.com', tel: '07700 900361', restr: false },
     mc: [{ id: 216, ln: 'KOVALENKO', fn: 'Marta', dob: '27 August 2017 (Age 8)', payout: '£0.00' }] },
 
   { id: 37, caseRef: '37002801X', remoRef: '2018/REMO/37002801',
-    status: 'Active', bu: 'Sheffield', arrears: '£0.00', ct: 'REMO In', dolm: '1 May 2026',
+    status: 'Active', bu: 'Sheffield', arrears: '£0.00', ct: 'REMO In', dolm: '01 May 2026',
     r: { ln: 'LUKIC', fn: 'Nikola', ti: 'Mr', dob: '24 July 1987 (Age 38)', ni: 'CD 89 01 23 D', a1: '7 Surrey Street', city: 'Sheffield', cy: 'South Yorkshire', pc: 'S1 5AA', email: 'nikola.lukic@example.com', tel: '07700 900370', restr: false },
     a: { id: 127, ln: 'PAVIC', fn: 'Ivana', ti: 'Mrs', dob: '10 January 1990 (Age 36)', payout: '£0.00', a1: '19 Division Street', city: 'Sheffield', cy: 'South Yorkshire', pc: 'S1 6AA', email: 'ivana.pavic@example.com', tel: '07700 900371', restr: false },
     mc: [] },
@@ -16461,7 +16503,7 @@ const searchData = [
   { id: 39, caseRef: '39003001A', remoRef: '2016/REMO/39003001',
     status: 'Active', bu: 'Bury St Edmunds', arrears: '£0.00', ct: 'REMO In', dolm: '29 April 2026',
     r: { ln: 'MIHAILOV', fn: 'Georgi', ti: 'Mr', dob: '17 February 1965 (Age 61)', ni: 'GH 01 23 45 B', a1: '8 Northgate Street', city: 'Bury St Edmunds', cy: 'Suffolk', pc: 'IP33 5AA', email: 'georgi.mihailov@example.com', tel: '07700 900390', restr: false },
-    a: { id: 129, ln: 'STOYANOVA', fn: 'Milena', ti: 'Mrs', dob: '7 August 1968 (Age 57)', payout: '£0.00', a1: '3 Churchgate Street', city: 'Bury St Edmunds', cy: 'Suffolk', pc: 'IP33 6AA', email: 'milena.stoyanova@example.com', tel: '07700 900391', restr: false },
+    a: { id: 129, ln: 'STOYANOVA', fn: 'Milena', ti: 'Mrs', dob: '07 August 1968 (Age 57)', payout: '£0.00', a1: '3 Churchgate Street', city: 'Bury St Edmunds', cy: 'Suffolk', pc: 'IP33 6AA', email: 'milena.stoyanova@example.com', tel: '07700 900391', restr: false },
     mc: [] }
 ]
 
@@ -16472,10 +16514,22 @@ searchData.push({
   r: { ln: 'TURNER', fn: 'Daniel', ti: 'Mr', dob: '12 May 1980', ni: 'AB 12 34 56 C',
     a1: '10 Test Street', city: 'Reading', cy: 'Berkshire', pc: 'RG1 1AA',
     email: 'daniel.turner@example.com', tel: '07700 900400', restr: false },
-  a: { id: 140, ln: 'TURNER', fn: 'Sarah', ti: 'Ms', dob: '8 June 1982', payout: '£0.00',
+  a: { id: 140, ln: 'TURNER', fn: 'Sarah', ti: 'Ms', dob: '08 June 1982', payout: '£0.00',
     a1: '12 Test Street', city: 'Reading', cy: 'Berkshire', pc: 'RG1 1AB',
     email: 'sarah.turner@example.com', tel: '07700 900401', restr: false },
   mc: [{ id: 240, ln: 'TURNER', fn: 'Emily', dob: '14 October 2008', payout: '£0.00' }]
+})
+
+searchData.push({
+  id: outstandingPayoutSampleCaseId, caseRef: '41003101A', remoRef: '2026/REMO/41003101',
+  status: 'Active', bu: 'Reading', arrears: '£0.00', ct: 'REMO In', dolm: '14 October 2026',
+  r: { ln: 'MORGAN', fn: 'Alex', ti: 'Mr', dob: '15 May 1981', ni: 'AB 12 34 57 C',
+    a1: '14 Test Street', city: 'Reading', pc: 'RG1 1AA',
+    email: 'alex.morgan@example.com', tel: '07700 900410', restr: false },
+  a: { id: 141, ln: 'MORGAN', fn: 'Sam', ti: 'Ms', dob: '12 June 1983', payout: '£0.00',
+    a1: '16 Test Street', city: 'Reading', pc: 'RG1 1AB',
+    email: 'sam.morgan@example.com', tel: '07700 900411', restr: false },
+  mc: [{ id: 241, ln: 'MORGAN', fn: 'Robin', dob: '14 October 2008', payout: '£360.00' }]
 })
 
 // Populate activeCases and minorCreditorAccounts from searchData
@@ -16560,14 +16614,23 @@ inactiveSampleOrders.terms = [
 ]
 minorCreditorAccounts[140].type = 'applicant-creditor'
 
-// Three Reading hearings for the Record results worklist on 1 October 2026.
+const outstandingPayoutSample = activeCases[outstandingPayoutSampleCaseId]
+getActiveCaseOrders(outstandingPayoutSample).terms = [
+  buildActiveCaseOrderTerm('MCHILD', {
+    'result-mchild-amount': '0.00', 'result-mchild-frequency': 'monthly',
+    'result-mchild-expiry': '14/10/2026', 'result-mchild-arrears': '0.00',
+    'result-mchild-beneficiary': 'Robin MORGAN', 'result-mchild-child-dob': '14/10/2008'
+  }, 'Robin MORGAN', { creditor: 'minor-creditor-0', dateAdded: '01/01/2026' })
+]
+
+// Three Reading hearings for the Record results worklist on 01 October 2026.
 const readingResultCourt = 'Reading County Court and Family Court'
 activeCases[30].enforcementAction = {
   type: 'Enforcement Summons (MSUMM)',
   hearingStatus: 'Result pending',
   court: readingResultCourt,
   hearingVenue: 'Courtroom 2',
-  hearingDate: '1 October 2026',
+  hearingDate: '01 October 2026',
   hearingTime: '09:30',
   reason: 'Summonsed to give cause for non payment.'
 }
@@ -16636,7 +16699,7 @@ activeCases[34].enforcementAction = {
   type: 'Enforcement Summons (MSUMM)',
   court: 'Manchester Civil Justice Centre (Civil and Family Courts)',
   hearingVenue: 'Courtroom 4',
-  hearingDate: '2 October 2026',
+  hearingDate: '02 October 2026',
   hearingTime: '14:00',
   reason: 'Summonsed to explain missed maintenance payments.'
 }
@@ -16700,8 +16763,8 @@ seedSampleResultReview(31, 'application', 'Validation pending', {
   results: [{ code: 'MAT', title: activeCaseResultTitles.MAT, reason: 'Maintenance amount varied.' }],
   judiciary: 'Judge R Bakshi', clerks: 'S Brown', respondentPresent: 'yes',
   remitArrears: 'no', orderOption: 'add-or-amend', proposedOrders: sampleApplicationOrders31
-}, '2 October 2026 at 11:20am', [
-  sampleSubmittedEvent('2 October 2026 at 11:20am', '2026-10-02T10:20:00.000Z')
+}, '02 October 2026 at 11:20am', [
+  sampleSubmittedEvent('02 October 2026 at 11:20am', '2026-10-02T10:20:00.000Z')
 ])
 
 seedSampleResultReview(34, 'enforcement', 'Validation pending', {
@@ -16714,8 +16777,8 @@ seedSampleResultReview(34, 'enforcement', 'Validation pending', {
     }
   }],
   judiciary: 'Judge H Patel', clerks: 'A Taylor', respondentPresent: 'no', remitArrears: 'no'
-}, '2 October 2026 at 3:10pm', [
-  sampleSubmittedEvent('2 October 2026 at 3:10pm', '2026-10-02T14:10:00.000Z')
+}, '02 October 2026 at 3:10pm', [
+  sampleSubmittedEvent('02 October 2026 at 3:10pm', '2026-10-02T14:10:00.000Z')
 ])
 
 seedSampleResultReview(33, 'application', 'Result rejected', {
@@ -16723,10 +16786,10 @@ seedSampleResultReview(33, 'application', 'Result rejected', {
     reason: 'Child maintenance amount reviewed.' }],
   judiciary: 'Judge J Smit', clerks: 'L Morris', respondentPresent: 'yes',
   remitArrears: 'no', orderOption: 'add-or-amend', proposedOrders: sampleApplicationOrders33
-}, '1 October 2026 at 12:30pm', [
-  { action: 'Rejected', by: 'Diana Prince', at: '2 October 2026 at 9:15am',
+}, '01 October 2026 at 12:30pm', [
+  { action: 'Rejected', by: 'Diana Prince', at: '02 October 2026 at 9:15am',
     timestamp: '2026-10-02T08:15:00.000Z', note: 'Correct the spelling of the judiciary name.' },
-  sampleSubmittedEvent('1 October 2026 at 12:30pm', '2026-10-01T11:30:00.000Z')
+  sampleSubmittedEvent('01 October 2026 at 12:30pm', '2026-10-01T11:30:00.000Z')
 ])
 
 seedSampleResultReview(32, 'enforcement', 'Result validated', {

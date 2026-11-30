@@ -4,7 +4,6 @@
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "moj/components/alert/macro.njk" import mojAlert %}
-{% from "moj/components/button-menu/macro.njk" import mojButtonMenu %}
 {% from "moj/components/badge/macro.njk" import mojBadge %}
 {% from "moj/components/sub-navigation/macro.njk" import mojSubNavigation %}
 
@@ -16,10 +15,14 @@
 
 {% block content %}
   {% if accountInactive %}
+    {% set inactiveAccountMessage %}
+      <h2 class="moj-alert__heading">Account is inactive</h2>
+      <p class="govuk-body">Case has no open order terms. Applications can still be managed. To send or receive payments <a class="govuk-link" href="{{ "/active-case/" + caseId + "/reactivate-account" }}">reactivate all accounts</a>.</p>
+    {% endset %}
     {{ mojAlert({
       variant: "information",
-      title: "Case has no active order terms",
-      html: '<h2 class="moj-alert__heading">Case has no active order terms</h2>',
+      title: "Account is inactive",
+      html: inactiveAccountMessage,
       dismissible: false,
       disableAutoFocus: true
     }) }}
@@ -75,17 +78,10 @@
               href: "/active-case/" + caseId + "/note",
               classes: "govuk-button--secondary"
             }) }}
-            {% set accountActions = [{ text: "Export as PDF", href: "#" }] %}
-            {% if accountInactive %}
-              {% set accountActions = accountActions.concat([{
-                text: "Reactivate an account",
-                href: "/active-case/" + caseId + "/reactivate-account"
-              }]) %}
-            {% endif %}
-            {{ mojButtonMenu({
-              button: { text: "More actions", classes: "govuk-button--secondary" },
-              alignMenu: "right",
-              items: accountActions
+            {{ govukButton({
+              text: "Export as PDF",
+              href: "#",
+              classes: "govuk-button--secondary"
             }) }}
           </div>
         </div>
@@ -327,7 +323,7 @@
             <h2 class="govuk-heading-m rm-enquiry-section-heading">Applicant</h2>
 
             {% if activeCase.applicant.restricted %}
-              {{ mojBadge({ text: "Restricted", classes: "moj-badge--orange" }) }}
+              {{ mojBadge({ text: "Restricted", classes: "moj-badge--red" }) }}
             {% endif %}
 
             <p class="govuk-body govuk-!-font-weight-bold govuk-!-margin-bottom-1 govuk-!-margin-top-3">Applicant account</p>

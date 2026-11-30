@@ -1,13 +1,13 @@
 {% extends "layouts/main.html" %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
 
-{% block pageTitle %}This account will be reactivated - {{ serviceName }}{% endblock %}
+{% block pageTitle %}All accounts in this case will be reactivated - {{ serviceName }}{% endblock %}
 {% block content %}
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
       <span class="govuk-caption-l">{{ accountNumber }} &ndash; {{ accountName }}</span>
-      <h1 class="govuk-heading-l">This account will be reactivated</h1>
-      <p class="govuk-body">{% if manualReactivation %}If you continue, it will reactivate the respondent, applicant and any minor creditor accounts.{% else %}If you continue with the changes you have made, it will reactivate the respondent, applicant and any minor creditor accounts.{% endif %}</p>
+      <h1 class="govuk-heading-l">All accounts in this case will be reactivated</h1>
+      <p class="govuk-body">If you continue, it will reactivate the respondent, applicant and any minor creditor accounts.</p>
       <form method="post" action="{{ formAction }}">
         <div class="govuk-button-group">
           {{ govukButton({ text: "Continue and reactivate" }) }}

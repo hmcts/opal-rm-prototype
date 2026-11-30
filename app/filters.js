@@ -8,6 +8,15 @@ const addFilter = govukPrototypeKit.views.addFilter
 
 // Add your filters here
 
+// Keep the MOJ date/time styles, with two-digit days in all date variants.
+const mojDate = require('moj-frontend/moj/filters/all')().mojDate
+addFilter('mojDate', (value, type) => {
+  const formatted = mojDate(value, type)
+  return ['datetime', 'shortdatetime', 'date', 'shortdate'].includes(type)
+    ? formatted.replace(/^(\d) /, '0$1 ')
+    : formatted
+})
+
 addFilter('hearingDateLong', (value) => {
   const match = String(value || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
   if (!match) return value
