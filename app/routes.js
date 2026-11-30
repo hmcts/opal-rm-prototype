@@ -19096,13 +19096,14 @@ router.get(payAuto + '/file/:fileId', payRequireUnit, (req, res) => {
 // Prevent the kit's automatic template routing from rendering partials or unguarded views.
 router.get(payBase + '/:template', (req, res) => res.redirect('/finance'))
 
-// Preserve UCD screen structure with RM components; Payments In remains separate.
-router.use('/finance', require('./routes/finance-ucd')({
+// Screen-specific Finance journeys; reviewed Payments In remains separate.
+router.use('/finance', require('./routes/finance')({
   parseMoney: payParseMoney, money: payMoney, escapeHtml, accounts: payAccounts, accountRows: fiAccountRows,
   currentUser: prototypeCurrentUserName, page: payPage, validDate: (value) => parseStrictDateInput(value).kind === 'valid'
 }))
 
-// Indicative finance journeys: RM is the master; Fines behaviour is a starting point.
+// Shared Finance forms and compatibility continuations for existing URLs.
+// Entry screens are handled by the journey router above. Keep the existing session keys.
 // All example outcomes are session-only and do not post to RM accounts or tills.
 const fiReference = require('./data/finance-fixtures')
 const fiBase = '/finance'
@@ -19134,7 +19135,8 @@ function fiRender(req, res, template, view) {
   delete state.flash
   const errors = Object.fromEntries(Object.entries(view.errors || {}).filter(([id]) =>
     !view.fields?.length || view.fields.some((field) => field.id === id)))
-  return res.render('finance/indicative/' + template, {
+  const viewPath = template.includes('/') ? 'finance/' + template : 'finance/shared/' + template
+  return res.render(viewPath, {
     showNav: false, values: {}, errors: {}, fields: [], summaryRows: [], links: [], tableRows: [],
     cancelHref: fiBase, ...view, errors, flash,
     errorSummary: Object.entries(errors).map(([id, error]) => ({ href: '#' + id, text: error.text }))
@@ -19257,10 +19259,6 @@ function fiSuspenseItem(req) {
   return fiState(req).suspense.find((item) => item.ref === req.params.ref)
 }
 
-router.get(fiSuspense, (req, res) => fiRender(req, res, 'form', { heading: 'Search for a suspense item', showNav: true,
-  fields: [fiField('reference', 'Suspense reference number')], action: fiSuspense, buttonText: 'Search',
-  exampleHtml: '<p class="govuk-body">Use 234, 567, 890, 123 (zero balance) or 456.</p>' }))
-
 router.post(fiSuspense, (req, res) => {
   const fields = [fiField('reference', 'Suspense reference number')]
   const { values, errors } = fiSubmit(req, 'suspense', fields)
@@ -19271,21 +19269,6 @@ router.post(fiSuspense, (req, res) => {
     intro: 'No suspense item matches reference ' + values['fi-reference'] + '.', links: [{ href: fiSuspense, text: 'Search again' }] })
   delete fiState(req).flows.suspense
   return res.redirect(fiSuspense + '/item/' + item.ref)
-})
-
-router.get(fiSuspense + '/item/:ref', (req, res) => {
-  const item = fiSuspenseItem(req)
-  if (!item) return res.redirect(fiSuspense)
-  const href = fiSuspense + '/item/' + item.ref
-  return fiRender(req, res, 'detail', { heading: 'Suspense item ' + item.ref, showNav: true, backHref: fiSuspense,
-    summaryRows: [paySummary('Reference', item.ref), paySummary('Balance', payMoney(item.amount)),
-      paySummary('Category', item.reason), paySummary('Method of payment', item.method)],
-    links: [{ href: href + '/transfer', text: 'Transfer to a respondent' },
-      { href: href + '/hmcts', text: 'Transfer to HMCTS/Other' }, { href: href + '/repay-respondent', text: 'Repay to a respondent' },
-      { href: href + '/repay-third-party', text: 'Repay to a third party' }, { href: href + '/reverse', text: 'Reverse' },
-      { href: href + '/note', text: 'Add suspense note' }],
-    notes: item.notes.map((note) => ({ ...note, date: payDate(note.date) })),
-    ...fiTable(item.history, req, href, ['Date', 'Action', 'Amount', 'User'], (entry) => fiHistoryRows([entry])[0], 'History') })
 })
 
 const fiSuspenseActions = {
@@ -19330,8 +19313,6 @@ function fiSuspenseView(req, res, errors) {
     values: flow.values, errors: errors || flow.errors, action: href + '/' + action,
     backHref: href, cancelHref: fiCancel('suspense', req.originalUrl), buttonText: action === 'note' ? 'Save note' : 'Continue' })
 }
-
-router.get(fiSuspense + '/item/:ref/:action(transfer|hmcts|repay-respondent|repay-third-party|reverse|note)', (req, res) => fiSuspenseView(req, res))
 
 router.post(fiSuspense + '/item/:ref/:action(transfer|hmcts|repay-respondent|repay-third-party|reverse|note)', (req, res) => {
   const item = fiSuspenseItem(req)
@@ -19422,10 +19403,6 @@ function fiRepaymentFields() {
     fiField('method', 'Payment method', 'radios', { items: fiOptions(['Cheque', 'BACS']) }), fiField('amount', 'Amount to repay', 'money')]
 }
 
-router.get(fiRepayment, (req, res) => fiRender(req, res, 'form', { heading: 'Repayment', showNav: true,
-  applicability: 'Repayment sources and reasons are indicative. Fines-only victim surcharge and criminal court charge options have been omitted.',
-  fields: fiRepaymentSourceFields, values: fiFlow(req, 'repayment').values, errors: fiFlow(req, 'repayment').errors, action: fiRepayment }))
-
 router.post(fiRepayment, (req, res) => {
   const { flow, errors } = fiSubmit(req, 'repayment', fiRepaymentSourceFields)
   flow.valid = !Object.keys(errors).length
@@ -19503,7 +19480,7 @@ function fiPaymentRows(payment) {
 }
 
 const fiCheque = fiBase + '/cancel-cheques'
-const fiChequeSearchFields = [fiField('cheque', 'Cheque number', 'text', { pattern: /^(?:\d{3}|\d{6}|\d{10})$/, classes: 'govuk-input--width-10' })]
+
 const fiChequeDestinations = ['Issue a new cheque', 'Pay to HMCTS/Other', 'Move the funds to suspense']
 function fiDestinationFields(destinations, reason = 'Reason for payment', allowReallocate = false) {
   return [fiField('destination', 'Where should the funds go?', 'radios', { items: fiOptions(destinations) }),
@@ -19511,23 +19488,6 @@ function fiDestinationFields(destinations, reason = 'Reason for payment', allowR
       required: false, hint: 'Use an applicant or minor creditor account already in this RM prototype.' })] : []),
     fiField('note', reason, 'textarea')]
 }
-
-router.get(fiCheque, (req, res) => fiRender(req, res, 'form', { heading: 'Cancel cheques', showNav: true,
-  fields: fiChequeSearchFields, values: fiFlow(req, 'cancel-cheques').values, errors: fiFlow(req, 'cancel-cheques').errors,
-  action: fiCheque, exampleHtml: '<p class="govuk-body">Use cheque number 524589 or 125.</p>' }))
-
-router.post(fiCheque, (req, res) => {
-  const { flow, values, errors } = fiSubmit(req, 'cancel-cheques', fiChequeSearchFields)
-  delete flow.paymentId
-  delete flow.values['fi-destination']
-  delete flow.values['fi-note']
-  if (Object.keys(errors).length) return res.redirect(fiCheque)
-  const payment = fiPayments().cheques.find((item) => item.id === values['fi-cheque'])
-  if (!payment || fiState(req).outcomes.some((item) => item.type === 'cancel-cheques' && item.paymentId === payment.id)) return fiRender(req, res, 'detail', {
-    heading: 'Cheque not found', showNav: true, intro: 'No outstanding cheque matches this number.', links: [{ href: fiCheque, text: 'Search again' }] })
-  flow.paymentId = payment.id
-  return res.redirect(fiCheque + '/details')
-})
 
 router.get(fiCheque + '/:step(details|destination|review|confirmation|history)', (req, res) => {
   const flow = fiFlow(req, 'cancel-cheques')
@@ -19580,7 +19540,7 @@ function fiOutcome(req, res, heading, result, href) {
 }
 
 const fiBacs = fiBase + '/reissue-bacs-payments'
-const fiBacsSearchFields = fiBankFields().filter((field) => ['fi-sort-code', 'fi-bank-number'].includes(field.id))
+
 const fiBacsDestinations = ['Pay to existing payee by BACS', 'Issue a new cheque', 'Move to suspense', 'Reallocate to a payee account', 'Pay to HMCTS/Other']
 
 function fiBacsRemaining(req) {
@@ -19589,24 +19549,6 @@ function fiBacsRemaining(req) {
     payment.sortCode === flow.values['fi-sort-code']?.replace(/-/g, '') &&
     !fiState(req).outcomes.some((item) => item.type === 'reissue-bacs-payments' && item.paymentId === payment.id))
 }
-
-router.get(fiBacs, (req, res) => fiRender(req, res, 'form', { heading: 'Reissue BACS payments', showNav: true,
-  fields: fiBacsSearchFields, values: fiFlow(req, 'reissue-bacs-payments').values, errors: fiFlow(req, 'reissue-bacs-payments').errors,
-  action: fiBacs, exampleHtml: '<p class="govuk-body">Single payment: account 90233765, sort code 123456. Multiple payments: account 27614589, sort code 654321.</p>' }))
-
-router.post(fiBacs, (req, res) => {
-  const { flow, errors } = fiSubmit(req, 'reissue-bacs-payments', fiBacsSearchFields)
-  delete flow.paymentId
-  delete flow.values['fi-destination']
-  delete flow.values['fi-note']
-  delete flow.values['fi-recipient-account']
-  if (Object.keys(errors).length) return res.redirect(fiBacs)
-  const payments = fiBacsRemaining(req)
-  if (!payments.length) return fiRender(req, res, 'detail', { heading: 'BACS payment not found', showNav: true,
-    intro: 'No outstanding BACS payments match these bank details.', links: [{ href: fiBacs, text: 'Search again' }] })
-  if (payments.length === 1) { flow.paymentId = payments[0].id; return res.redirect(fiBacs + '/details') }
-  return res.redirect(fiBacs + '/payments')
-})
 
 router.get(fiBacs + '/payments', (req, res) => {
   const items = fiBacsRemaining(req)
@@ -19706,7 +19648,7 @@ function fiClearDateText(req) {
   return date.kind === 'valid' ? date.date.toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }) : ''
 }
 
-router.get(fiClear, (req, res) => fiRender(req, res, 'clear-bacs/date', { heading: 'Clear BACS transactions', showNav: true,
+router.get(fiClear, (req, res) => fiRender(req, res, 'clear-bacs-transactions/date', { heading: 'Clear BACS transactions', showNav: true,
   fields: fiClearDateFields, action: fiClear, values: fiFlow(req, 'clear-bacs-transactions').values, errors: fiFlow(req, 'clear-bacs-transactions').errors }))
 
 router.post(fiClear, (req, res) => {
@@ -19727,7 +19669,7 @@ router.get(fiClear + '/transactions', (req, res) => {
   flow.selection = (flow.selection || []).filter((id) => items.some((item) => item.id === id))
   const selectionError = flow.errors?.['fi-transactions']
   const firstId = page.items.length ? 'fi-transactions-' + page.items[0].id : 'fi-transactions'
-  return fiRender(req, res, 'clear-bacs/transactions', { heading: 'Clear BACS transactions', backHref: fiClear,
+  return fiRender(req, res, 'clear-bacs-transactions/transactions', { heading: 'Clear BACS transactions', backHref: fiClear,
     summaryRows: [paySummary('BACS transaction date', fiClearDateText(req))],
     errors: selectionError ? { [firstId]: selectionError } : {},
     ...page, total: items.length, selected: flow.selection.length, pageAllSelected: page.items.length > 0 && page.items.every((item) => flow.selection.includes(item.id)),
@@ -19778,7 +19720,7 @@ router.post(fiClear + '/review', (req, res) => res.redirect(fiClear + '/transact
 router.get(fiClear + '/confirmation', (req, res) => {
   const result = fiFlow(req, 'clear-bacs-transactions').result
   if (!result) return res.redirect(fiClear)
-  return fiRender(req, res, 'clear-bacs/success', { heading: 'BACS transactions cleared successfully', showNav: true,
+  return fiRender(req, res, 'clear-bacs-transactions/success', { heading: 'BACS transactions cleared successfully', showNav: true,
     clearedCount: result.paymentIds.length, retainedCount: result.retainedCount || 0,
     clearHref: fiClear, reportHref: fiBase + '/month-end/bacs-payments/create?report-type=Processed' })
 })
@@ -19798,7 +19740,7 @@ function fiMovementTerms(req, key) {
 }
 function fiMovementRender(req,res,key,step,errors={}) {
   const flow=fiFlow(req,key), account=fiAccount(flow.values['fi-account']), verb=key === 'reverse-payment' ? 'reverse' : 'dishonour'
-  return res.render('finance/ucd/movement/' + step, {showNav:false, verb, key, href:fiBase+'/'+key, heading:verb === 'reverse' ? 'Reverse' : 'Dishonour cheque',
+  return res.render('finance/movement/' + step, {showNav:false, verb, key, href:fiBase+'/'+key, heading:verb === 'reverse' ? 'Reverse' : 'Dishonour cheque',
     values:flow.values, account, terms:fiMovementTerms(req,key), selected:flow.values['fi-orders'] || [], errors,
     paymentAmount:payMoney(payParseMoney(flow.values['fi-amount']) || '0'), mismatch:flow.mismatch,
     enteredTotal:payMoney(flow.total || '0'), sourceErrors:Object.entries(errors).map(([id,e])=>({href:'#'+id,text:e.text})),
@@ -19924,38 +19866,10 @@ router.use(fiBase + '/quarter-year-end', (req, res, next) => {
   next()
 })
 
-router.get(fiBase + '/:check(daily-checks|month-end|quarter-year-end)', (req, res) => {
-  const config = fiCheckConfig(req)
-  const flow = fiFlow(req, req.params.check)
-  if (req.params.check === 'quarter-year-end') return fiRender(req, res, 'form', { heading: config.title, showNav: true,
-    fields: fiQuarterFields(), values: flow.values, errors: flow.errors, action: req.path })
-  return res.redirect(req.path + '/tasks')
-})
-
 router.post(fiBase + '/quarter-year-end', (req, res) => {
   const { flow, errors } = fiSubmit(req, 'quarter-year-end', fiQuarterFields())
   flow.valid = !Object.keys(errors).length
   return res.redirect(fiBase + '/quarter-year-end' + (flow.valid ? '/tasks' : ''))
-})
-
-router.get(fiBase + '/:check(daily-checks|month-end|quarter-year-end)/tasks', (req, res) => {
-  const check = req.params.check
-  const flow = fiFlow(req, check)
-  if (check === 'quarter-year-end') {
-    if (!flow.valid) return res.redirect(fiBase + '/' + check)
-    const outstanding = ['Major creditors', 'HMCTS/Other'].filter((group) => !fiState(req).completedTasks['month-end/payout/' + group])
-    if (outstanding.length) return fiRender(req, res, 'detail', { heading: 'You cannot start ' + flow.values['fi-period'].toLowerCase(), showNav: true,
-      intro: 'Complete the example month end payouts first: ' + outstanding.join(' and ') + '.',
-      applicability: 'These prerequisite checks are carried over from Fines and need to be confirmed for RM.',
-      links: [{ href: fiBase + '/month-end/payout', text: 'Go to month end payouts' }], returnHref: fiBase })
-  }
-  return fiRender(req, res, 'checks', { heading: fiCheckConfig(req).title, showNav: true,
-    summaryRows: check === 'quarter-year-end' ? [paySummary('Check', flow.values['fi-period'], fiBase + '/' + check)] : [],
-    tasks: fiCheckConfig(req).tasks.map((task) => ({ title: { text: fiReference.taskNames[task] },
-      href: fiBase + '/' + check + '/' + task,
-      hint: fiReference.applicability[task] ? { text: fiReference.applicability[task] } : undefined,
-      status: fiState(req).completedTasks[check + '/' + task] ? { text: 'Completed' } : { tag: { text: 'Not started', classes: 'govuk-tag--grey' } }
-    })) })
 })
 
 function fiReportFields(task, check) {
@@ -20089,17 +20003,11 @@ router.post(fiBase + '/:check(daily-checks|month-end|quarter-year-end)/:task/fil
   return res.redirect(fiTaskHref(req) + '?' + new URLSearchParams(fiRead(req, [fiField('from', '', 'date'), fiField('to', '', 'date')])).toString())
 })
 
-router.get(fiBase + '/:check(daily-checks|month-end|quarter-year-end)/:task/create', (req, res) => {
-  if (!fiTaskAllowed(req) || !fiReference.reports[req.params.task]) return res.redirect(fiBase)
-  return fiCreateReportView(req, res, req.params.check, req.params.task)
-})
-
 router.post(fiBase + '/:check(daily-checks|month-end|quarter-year-end)/:task/create', (req, res) => {
   if (!fiTaskAllowed(req) || !fiReference.reports[req.params.task]) return res.redirect(fiBase)
   return fiCreateReport(req, res, req.params.check, req.params.task)
 })
 
-router.get(fiBase + '/reversed-payments', (req, res) => fiReportList(req, res, 'reversed-payments', 'outstanding-payment'))
 router.post(fiBase + '/reversed-payments/filter', (req, res) => res.redirect(fiBase + '/reversed-payments?' +
   new URLSearchParams(fiRead(req, [fiField('from', '', 'date'), fiField('to', '', 'date')])).toString()))
 router.get(fiBase + '/reversed-payments/create', (req, res) => fiCreateReportView(req, res, 'reversed-payments', 'outstanding-payment'))
@@ -20109,7 +20017,7 @@ router.get(fiBase + '/indicative/reports/:id', (req, res) => {
   const report = fiState(req).reports.find((item) => item.id === req.params.id)
   if (!report) return res.redirect(fiBase)
   const href = report.check === 'reversed-payments' ? fiBase + '/reversed-payments' : fiBase + '/' + report.check + '/' + report.task
-  return fiRender(req, res, 'report', { heading: report.title, applicability: fiReference.applicability[report.task],
+  return fiRender(req, res, 'reports/generated', { heading: report.title, applicability: fiReference.applicability[report.task],
     summaryRows: [paySummary('Status', report.status), paySummary('Date created', payDate(report.date)), paySummary('Created by', report.by),
       ...fiReviewRows(fiReportFields(report.task, report.check), report.parameters)],
     ...fiTable(report.rows, req, req.path, report.head, (row) => row, report.title),
@@ -20152,23 +20060,6 @@ function fiPrintFields(step) {
   if (step === 'printer') return [fiField('printer', 'Select printer', 'radios', { items: fiOptions(['RM example printer 1', 'RM example printer 2']) })]
   return [fiField('next-cheque', 'Next cheque number', 'text', { classes: 'govuk-input--width-10', pattern: /^\d{3,10}$/ })]
 }
-
-router.get(fiBase + '/:check(daily-checks|month-end)/print-cheques', (req, res) => {
-  const check = req.params.check
-  const completed = fiState(req).completedTasks[check + '/print-cheques']
-  return fiRender(req, res, 'review', { heading: 'Print cheques', showNav: true,
-    summaryRows: [paySummary('Cheques to print', completed ? '0' : '2'), paySummary('Example total', completed ? '£0.00' : '£85.50')],
-    intro: completed ? 'There are no further cheques to print in this example.' : 'Choose a printer and confirm the next cheque number.',
-    action: req.path, backHref: fiCheckHref(req) + '/tasks', cancelHref: fiCheckHref(req) + '/tasks', buttonText: completed ? 'Return to checks' : 'Continue' })
-})
-
-router.post(fiBase + '/:check(daily-checks|month-end)/print-cheques', (req, res) => {
-  if (fiState(req).completedTasks[req.params.check + '/print-cheques']) return res.redirect(fiCheckHref(req) + '/tasks')
-  const flow = fiFlow(req, req.params.check)
-  delete flow.reviewed
-  flow.printing = true
-  return res.redirect(req.path + '/printer')
-})
 
 router.get(fiBase + '/:check(daily-checks|month-end)/print-cheques/:step(printer|number|review)', (req, res) => {
   const flow = fiFlow(req, req.params.check)
@@ -20214,23 +20105,6 @@ router.post(fiBase + '/:check(daily-checks|month-end)/print-cheques/:step(printe
   return res.redirect(href + (Object.keys(errors).length ? '/' + step : step === 'printer' ? '/number' : '/review'))
 })
 
-router.get(fiBase + '/daily-checks/process-presented-cheques', (req, res) => {
-  const completed = fiState(req).completedTasks['daily-checks/process-presented-cheques']
-  const flow = fiFlow(req, 'daily-checks')
-  return fiRender(req, res, completed ? 'detail' : 'form', { heading: 'Automated presented cheques', showNav: true,
-    intro: completed ? 'The example presented-cheques file has been processed.' : 'Select the presented-cheques file to process.',
-    fields: [fiField('file', 'File name', 'radios', { items: [{ value: 'RM_presented_001.txt', text: 'RM_presented_001.txt' }] })],
-    values: flow.values, errors: flow.errors, action: req.path, buttonText: 'Continue', backHref: fiBase + '/daily-checks/tasks',
-    links: completed ? [{ href: fiBase + '/daily-checks/presented-cheques', text: 'View presented cheques reports' }] : [],
-    returnHref: completed ? fiBase + '/daily-checks/tasks' : null, returnText: 'Return to daily checks' })
-})
-
-router.post(fiBase + '/daily-checks/process-presented-cheques', (req, res) => {
-  const { flow, errors } = fiSubmit(req, 'daily-checks', [fiField('file', 'File name', 'radios', { items: [{ value: 'RM_presented_001.txt', text: 'RM_presented_001.txt' }] })])
-  flow.processing = !Object.keys(errors).length
-  return res.redirect(req.path + (flow.processing ? '/review' : ''))
-})
-
 router.get(fiBase + '/daily-checks/process-presented-cheques/review', (req, res) => {
   const flow = fiFlow(req, 'daily-checks')
   if (!flow.processing || flow.values['fi-file'] !== 'RM_presented_001.txt' || fiState(req).completedTasks['daily-checks/process-presented-cheques']) return res.redirect(fiBase + '/daily-checks/process-presented-cheques')
@@ -20257,14 +20131,6 @@ function fiPayoutFields() {
     fiField('method', 'Payout method', 'radios', { items: fiOptions(['Cheque', 'BACS']) }),
     fiField('minimum', 'Minimum payment', 'money', { allowZero: true })]
 }
-
-router.get(fiBase + '/month-end/payout', (req, res) => {
-  const flow = fiFlow(req, 'month-end')
-  return fiRender(req, res, 'form', { heading: 'Pay out', showNav: true,
-    applicability: 'Payee groups, payout thresholds and demand payout rules are indicative and need RM review.',
-    fields: fiPayoutFields(), values: flow.values, errors: flow.errors, action: req.path,
-    cancelHref: fiBase + '/month-end/tasks', backHref: fiBase + '/month-end/tasks' })
-})
 
 router.post(fiBase + '/month-end/payout', (req, res) => {
   const { flow, errors } = fiSubmit(req, 'month-end', fiPayoutFields())
@@ -20297,38 +20163,9 @@ router.post(fiBase + '/month-end/payout/review', (req, res) => {
   return res.redirect(fiBase + '/month-end/tasks')
 })
 
-router.get(fiBase + '/month-end/court-fees-transfer', (req, res) => {
-  const completed = fiState(req).completedTasks['month-end/court-fees-transfer']
-  const flow = fiFlow(req, 'month-end')
-  if (completed) return fiRender(req, res, 'detail', { heading: 'Court fees transferred', showNav: true,
-    intro: 'The example court fees have already been transferred.', returnHref: fiBase + '/month-end/tasks', returnText: 'Return to month end' })
-  flow.courtFees = true
-  return fiRender(req, res, 'review', { heading: 'Transfer court fees', summaryRows: [paySummary('Example balance', '£50.00')],
-    action: req.path, backHref: fiBase + '/month-end/tasks', cancelHref: fiCancel('month-end', req.path), buttonText: 'Confirm and transfer' })
-})
-
-router.post(fiBase + '/month-end/court-fees-transfer', (req, res) => {
-  const flow = fiFlow(req, 'month-end')
-  if (!flow.courtFees || fiState(req).completedTasks['month-end/court-fees-transfer']) return res.redirect(req.path)
-  fiCompleted(req, 'month-end', 'court-fees-transfer')
-  fiRecord(req, 'court-fees-transfer', 'Court fees transferred', { amount: '5000' })
-  delete flow.courtFees
-  fiFlash(req, 'Example court fees transferred')
-  return res.redirect(fiBase + '/month-end/tasks')
-})
-
-router.get(fiBase + '/month-end/major-c-bacs', (req, res) => {
-  const records = fiState(req).outcomes.filter((item) => item.type === 'payout' && item.description.includes('Major creditors'))
-  return fiRender(req, res, 'detail', { heading: 'Major creditor remittances', showNav: true,
-    applicability: 'The RM use of major creditor remittances needs to be confirmed.',
-    intro: records.length ? 'Example major creditor payouts recorded in this session.' : 'Complete an example major creditor payout to see a remittance.',
-    ...fiTable(records, req, req.path, ['Date', 'Action', 'Amount', 'User'], (item) => fiHistoryRows([item])[0], 'Remittances'),
-    links: [{ href: fiBase + '/month-end/payout', text: 'Go to payouts' }], returnHref: fiBase + '/month-end/tasks', returnText: 'Return to month end' })
-})
-
 // Retired BU entry URLs cannot reintroduce a picker in RM.
 router.all(fiBase + '/:journey(daily-checks|month-end|quarter-year-end|repayment|clear-bacs-transactions)/:picker(select-business-unit|business-unit)',
   (req, res) => res.redirect(fiBase + '/' + req.params.journey))
 
-// Keep unguarded kit template rendering out of the indicative finance area.
-router.get(fiBase + '/indicative/:template', (req, res) => res.redirect(fiBase))
+// Keep shared templates internal; retain the old template-area URL guard.
+router.get([fiBase + '/shared/:template', fiBase + '/indicative/:template'], (req, res) => res.redirect(fiBase))
