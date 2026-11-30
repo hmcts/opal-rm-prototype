@@ -1,0 +1,248 @@
+{% extends "finance/layout" %}
+
+{% set pageName = item.referenceNumber %}
+{% set partyTerm = "respondent" if data['serviceDomain'] == "Fines" else "respondent" %}
+{% set PartyTerm = "Respondent" if data['serviceDomain'] == "Fines" else "Respondent" %}
+
+
+
+
+
+
+{% block beforeContent %}
+
+{% endblock %}
+
+
+
+{% set mainClasses = "govuk-!-padding-top-6" %}
+{% block header %}
+  {{ super() }}
+  {% include "finance/suspense/_search-header.html" %}
+{% endblock %}
+
+{% block content %}
+
+{% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
+{% if sourceFlash %}{{ mojAlert({variant: "success", dismissible: true, text: sourceFlash}) }}{% endif %}
+
+
+
+{% if showNoteBanner %}
+  {{ mojAlert({
+    variant: "success",
+    dismissible: true,
+    html: "Suspense note added."
+  }) }}
+{% endif %}
+
+{% if showTransferBanner %}
+  {{ mojAlert({
+    variant: "success",
+    dismissible: true,
+    html: transferAmount + " transferred to " + partyTerm + "."
+  }) }}
+{% endif %}
+
+{% if showPaymentBanner %}
+  {{ mojAlert({
+    variant: "success",
+    dismissible: true,
+    html: paymentAmount + " paid to HMCTS/Other."
+  }) }}
+{% endif %}
+
+{% if showRepayBanner %}
+  {{ mojAlert({
+    variant: "success",
+    dismissible: true,
+    html: repayAmount + " repaid to " + partyTerm + "."
+  }) }}
+{% endif %}
+
+{% if showRepayThirdPartyBanner %}
+  {{ mojAlert({
+    variant: "success",
+    dismissible: true,
+    html: repayThirdPartyAmount + " repaid to 3rd party."
+  }) }}
+{% endif %}
+
+{% if showReverseBanner %}
+  {{ mojAlert({
+    variant: "success",
+    dismissible: true,
+    html: reverseAmount + " reversed" + (" – dishonoured cheque." if reverseDishonouredCheque else ".")
+  }) }}
+{% endif %}
+
+<div class="govuk-grid-row">
+  <div class="govuk-grid-column-full">
+    <div class="moj-page-header-actions govuk-!-margin-bottom-4"><div class="moj-page-header-actions__title">
+
+        <h1 class="govuk-heading-l govuk-!-margin-bottom-0">{{ pageName }}</h1>
+      </div><div class="moj-page-header-actions__actions"><div class="moj-button-group moj-button-group--inline govuk-!-margin-bottom-0">
+        {{ mojButtonMenu({
+          classes: "govuk-!-margin-bottom-3",
+          button: {
+            text: "Transfer or repay",
+            classes: "govuk-button"
+          },
+          items: [
+            {
+              text: "Transfer to " + partyTerm,
+              href: "/finance/suspense/transfer?ref=" + item.referenceNumber
+            },
+            {
+              text: "Transfer to HMCTS/Other",
+              href: "/finance/suspense/pay-hmcts?ref=" + item.referenceNumber
+            },
+            {
+              text: "Repay to " + partyTerm,
+              href: "/finance/suspense/repay-respondent?ref=" + item.referenceNumber
+            },
+            {
+              text: "Repay to 3rd party",
+              href: "/finance/suspense/confirm-repay-third-party?ref=" + item.referenceNumber
+            }
+          ]
+        }) }}
+
+        {{ govukButton({
+          text: "Reverse",
+          href: "/finance/suspense/reverse?ref=" + item.referenceNumber,
+          classes: "govuk-button govuk-!-margin-bottom-3"
+        }) }}
+
+        {{ govukButton({
+          text: "Add suspense note",
+          href: "/finance/suspense/add-note?ref=" + item.referenceNumber,
+          classes: "govuk-button--secondary govuk-!-margin-bottom-3"
+        }) }}
+
+
+      </div></div>
+    </div>
+  </div>
+</div>
+
+{% set firstPaymentTxn = item.firstPaymentTransaction %}
+
+<dl class="govuk-grid-row govuk-!-margin-bottom-0">
+  <div class="govuk-grid-column-one-quarter">
+    <dt class="govuk-body-s govuk-!-font-weight-bold govuk-!-margin-bottom-1">Created</dt>
+    <dd class="govuk-body-s govuk-!-margin-left-0 govuk-!-margin-bottom-3">{% if firstPaymentTxn.dateFormatted %}{{ firstPaymentTxn.dateFormatted }}{% else %}<span aria-label="No data">—</span>{% endif %}</dd>
+  </div>
+  <div class="govuk-grid-column-one-quarter">
+    <dt class="govuk-body-s govuk-!-font-weight-bold govuk-!-margin-bottom-1">Type</dt>
+    <dd class="govuk-body-s govuk-!-margin-left-0 govuk-!-margin-bottom-3">{% if firstPaymentTxn %}{{ firstPaymentTxn.typeLabel }} ({{ firstPaymentTxn.type }}){% else %}<span aria-label="No data">—</span>{% endif %}</dd>
+  </div>
+  <div class="govuk-grid-column-one-half">
+    <dt class="govuk-body-s govuk-!-font-weight-bold govuk-!-margin-bottom-1">Details</dt>
+    <dd class="govuk-body-s govuk-!-margin-left-0 govuk-!-margin-bottom-3">{% include "finance/suspense/_original-detail.html" %}</dd>
+  </div>
+</dl>
+<hr class="govuk-section-break govuk-section-break--visible govuk-!-margin-bottom-4">
+<div class="govuk-grid-row govuk-!-margin-bottom-6">
+  <div class="govuk-grid-column-one-quarter">
+    <div class="rm-case-summary-tile rm-case-summary-tile--light" role="region" aria-label="Suspense balance">
+      <p class="govuk-body govuk-!-font-weight-bold govuk-!-margin-bottom-2">Balance</p>
+      <p class="govuk-heading-m govuk-!-margin-bottom-0">{{ item.balanceFormatted }}</p>
+    </div>
+  </div>
+</div>
+
+<div class="govuk-grid-row">
+  <div class="govuk-grid-column-full">
+
+    <h2 class="govuk-heading-m">History and notes</h2>
+
+    {% if item.transactions and item.transactions.length > 0 %}
+
+        {% set financeHead1 = [] %}
+
+
+              {% set financeCellHtml %}Date{% endset %}
+{% set ignored = financeHead1.push({ html: financeCellHtml, classes: "govuk-!-font-size-19", attributes: { "aria-sort": "descending" } }) %}
+              {% set financeCellHtml %}User{% endset %}
+{% set ignored = financeHead1.push({ html: financeCellHtml, classes: "govuk-!-font-size-19", attributes: { "aria-sort": "none" } }) %}
+              {% set financeCellHtml %}Type{% endset %}
+{% set ignored = financeHead1.push({ html: financeCellHtml, classes: "govuk-!-font-size-19", attributes: { "aria-sort": "none" } }) %}
+              {% set financeCellHtml %}Details{% endset %}
+{% set ignored = financeHead1.push({ html: financeCellHtml, classes: "govuk-!-font-size-19", attributes: { "aria-sort": "none" } }) %}
+              {% set financeCellHtml %}Amount{% endset %}
+{% set ignored = financeHead1.push({ html: financeCellHtml, classes: "govuk-!-font-size-19", format: "numeric", attributes: { "aria-sort": "none" } }) %}
+
+
+{% set financeRows1 = [] %}
+
+            {% for transaction in item.transactions %}
+              {% set financeRow1 = [] %}
+
+                {% set financeCellHtml %}{{ transaction.dateFormatted }}{% endset %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>' }) %}
+                {% set financeCellHtml %}
+                  {% if transaction.authorName %}
+                    {{ transaction.authorName }}
+                  {% elseif transaction.authorName %}
+                    {{ note.authorName }}
+                  {% else %}
+                    Joe Bloggs
+                  {% endif %}{% endset %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>' }) %}
+                {% set financeCellHtml %}
+                  {% if transaction.typeLabel %}
+                    {{ transaction.typeLabel }} ({{ transaction.type }})
+                  {% else %}
+                    {{ transaction.type }}
+                  {% endif %}
+                {% endset %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>' }) %}
+                {% set financeCellHtml %}
+                  {% if transaction.detail %}
+                    {{ transaction.detail | safe }}
+                  {% elif transaction.paymentInType == "Manual adjustment" %}
+                  {{ PartyTerm }}: <a href="#">{{ transaction.accountNumber }}</a> <span>|</span> {{ transaction.accountName }}
+                  {% elif transaction.paymentInType == "Manual" %}
+                  Manual payment <span>|</span> {{ transaction.paymentMethod }}
+                  {% elif transaction.paymentInType == "Auto" %}
+                   Auto payment <span>|</span> Ref: {{ transaction.accountNumber }} <span>|</span> Source: {{ transaction.source }}
+                  {% endif %}
+                {% endset %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>' }) %}
+                {% set financeCellHtml %}
+                  {% if transaction.amountFormatted %}
+                    {{ transaction.amountFormatted }}
+                    {% if transaction.amount > 0 %}
+                      {{ govukTag({
+                        text: "CR",
+                        classes: "govuk-tag--turquoise"
+                      }) }}
+                    {% elif transaction.amount < 0 %}
+                      {{ govukTag({
+                        text: "DR",
+                        classes: "govuk-tag--red"
+                      }) }}
+                    {% endif %}
+                  {% endif %}
+                {% endset %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>', format: "numeric" }) %}
+
+{% set ignored = financeRows1.push(financeRow1) %}
+            {% endfor %}
+
+{{ govukTable({ classes: "govuk-!-font-size-16", head: financeHead1, rows: financeRows1, attributes: {"data-module": "moj-sortable-table"} }) }}
+
+    {% else %}
+      <div class="govuk-inset-text">
+        No history or notes have been recorded for this suspense item
+      </div>
+    {% endif %}
+
+  </div>
+</div>
+
+
+
+{% if sourcePagination %}{{ mojPagination(sourcePagination) }}{% endif %}
+{% endblock %}
