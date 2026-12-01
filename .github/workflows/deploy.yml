@@ -27,120 +27,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check patched Kit before deployment
+        run: |
+          node -e "if (require('govuk-prototype-kit/package.json').version !== '13.20.6') process.exit(1)"
+          echo "DEPLOY_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
       - name: Deploy
         uses: azure/webapps-deploy@v3
         with:
           app-name: opal-rm-prototype
           publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
 
-      - name: Verify patched Kit and archive legacy sessions once
+      - name: Verify application startup from read-only logs
+        timeout-minutes: 5
         env:
           AZURE_PUBLISH_PROFILE: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
-        run: |
-          python3 - <<'PY'
-          import base64
-          import json
-          import os
-          import urllib.error
-          import urllib.parse
-          import urllib.request
-          import xml.etree.ElementTree as ET
-
-          profiles = ET.fromstring(os.environ["AZURE_PUBLISH_PROFILE"])
-          profile = next(
-              p for p in profiles.findall("publishProfile")
-              if ".scm." in p.get("publishUrl", "")
-              and p.get("userName") and p.get("userPWD")
-          )
-          publish_url = profile.get("publishUrl")
-          parsed = urllib.parse.urlsplit(
-              publish_url if "://" in publish_url else "https://" + publish_url
-          )
-          hostname = parsed.hostname or ""
-          if not (
-              hostname == "opal-rm-prototype-g4ctcfacdbascugd.scm.uksouth-01.azurewebsites.net"
-              and parsed.port in (None, 443)
-          ):
-              raise RuntimeError("Unexpected App Service publishing host")
-
-          # The security release changes the session string format. Preserve
-          # legacy test sessions separately and start fresh only on this upgrade.
-          command = (
-              "set -eu; "
-              "cd \"${0%/*}\"; "
-              "if [ -r node_modules/govuk-prototype-kit/package.json ]; then "
-              "grep -m 1 '\"version\": \"13.20.6\"' "
-              "node_modules/govuk-prototype-kit/package.json; "
-              "elif [ -r node_modules.tar.gz ]; then "
-              "entry=$(tar -tzf node_modules.tar.gz | "
-              "grep -E '^(\\./)?(node_modules/)?govuk-prototype-kit/package.json$'); "
-              "test -n \"$entry\"; "
-              "tar -xOzf node_modules.tar.gz \"$entry\" | "
-              "grep -m 1 '\"version\": \"13.20.6\"'; "
-              "else echo 'Kit installation metadata is unavailable in SCM'; exit 1; fi; "
-              "mkdir -p .tmp; "
-              "if [ ! -f .tmp/kit-session-format-13-20-6 ]; then "
-              "if [ -d .tmp/sessions ]; then "
-              "test ! -e .tmp/sessions-before-kit-13-20-6; "
-              "mv .tmp/sessions .tmp/sessions-before-kit-13-20-6; "
-              "echo 'Archived legacy prototype sessions'; "
-              "fi; "
-              "touch .tmp/kit-session-format-13-20-6; "
-              "fi; "
-              "test -f .tmp/kit-session-format-13-20-6"
-          )
-          credentials = (
-              profile.get("userName") + ":" + profile.get("userPWD")
-          ).encode()
-          run_id = os.environ["GITHUB_RUN_ID"]
-          if not run_id.isdigit():
-              raise RuntimeError("Unexpected deployment run identifier")
-          script_name = ".kit-session-verification-" + run_id + ".sh"
-          script_url = "https://" + hostname + "/api/vfs/site/wwwroot/" + script_name
-          headers = {
-              "Authorization": "Basic " + base64.b64encode(credentials).decode(),
-              "Content-Type": "application/json"
-          }
-          request = urllib.request.Request(
-              "https://" + hostname + "/api/command",
-              data=json.dumps({
-                  "command": "/bin/sh /home/site/wwwroot/" + script_name,
-                  "dir": "/home/site/wwwroot"
-              }).encode(),
-              headers=headers,
-              method="POST"
-          )
-          class NoRedirect(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self, req, fp, code, msg, headers, newurl):
-                  raise RuntimeError("Unexpected publishing endpoint redirect")
-
-          opener = urllib.request.build_opener(NoRedirect)
-          upload = urllib.request.Request(
-              script_url,
-              data=("#!/bin/sh\n" + command + "\n").encode(),
-              headers={**headers, "Content-Type": "text/plain", "If-Match": "*"},
-              method="PUT"
-          )
-          try:
-              with opener.open(upload, timeout=30):
-                  pass
-              with opener.open(request, timeout=90) as response:
-                  result = json.load(response)
-          finally:
-              cleanup = urllib.request.Request(
-                  script_url, headers={**headers, "If-Match": "*"}, method="DELETE"
-              )
-              try:
-                  with opener.open(cleanup, timeout=30):
-                      pass
-              except urllib.error.HTTPError as error:
-                  if error.code != 404:
-                      raise
-          exit_code = result.get("ExitCode", result.get("exitCode"))
-          if exit_code != 0:
-              print("SCM command exit code:", exit_code)
-              print(str(result.get("Output", result.get("output", "")))[:1200])
-              print(str(result.get("Error", result.get("error", "")))[:1200])
-              raise RuntimeError("Patched Kit/session verification failed")
-          print("Deployed Kit 13.20.6 verified; legacy session archive complete")
-          PY
+        run: python3 scripts/verify-deployment.py
