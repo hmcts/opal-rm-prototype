@@ -1068,7 +1068,7 @@ router.post('/suspense/confirm-repay-third-party', (req, res) => {
       id: `txn-session-${Date.now()}`,
       date: now.toISOString(),
       dateFormatted: dateFormatted,
-      type: 'Repay to 3rd party',
+      type: 'Repay to third party',
       detail: helpers.escapeHtml([sourceState(req)['3rdPartyType'], sourceState(req)['3rdPartyTypeIndividualCompanyName'] || [sourceState(req)['3rdPartyTypeIndividualTitle'],sourceState(req)['3rdPartyTypeIndividualFirstName'],sourceState(req)['3rdPartyTypeIndividualLastName']].filter(Boolean).join(' '), sourceState(req)['partyPaymentMethod']].filter(Boolean).join(' · ')),
       amount: amountInPence,
       amountFormatted: `£${Math.abs(amountInPence / 100).toFixed(2)}`
