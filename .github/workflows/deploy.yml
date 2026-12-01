@@ -41,7 +41,6 @@ jobs:
           import base64
           import json
           import os
-          import shlex
           import urllib.parse
           import urllib.request
           import xml.etree.ElementTree as ET
@@ -91,16 +90,22 @@ jobs:
           credentials = (
               profile.get("userName") + ":" + profile.get("userPWD")
           ).encode()
+          run_id = os.environ["GITHUB_RUN_ID"]
+          if not run_id.isdigit():
+              raise RuntimeError("Unexpected deployment run identifier")
+          script_name = ".kit-session-verification-" + run_id + ".sh"
+          script_url = "https://" + hostname + "/api/vfs/site/wwwroot/" + script_name
+          headers = {
+              "Authorization": "Basic " + base64.b64encode(credentials).decode(),
+              "Content-Type": "application/json"
+          }
           request = urllib.request.Request(
               "https://" + hostname + "/api/command",
               data=json.dumps({
-                  "command": "/bin/sh -c " + shlex.quote(command),
+                  "command": "/bin/sh /home/site/wwwroot/" + script_name,
                   "dir": "/home/site/wwwroot"
               }).encode(),
-              headers={
-                  "Authorization": "Basic " + base64.b64encode(credentials).decode(),
-                  "Content-Type": "application/json"
-              },
+              headers=headers,
               method="POST"
           )
           class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -108,8 +113,21 @@ jobs:
                   raise RuntimeError("Unexpected publishing endpoint redirect")
 
           opener = urllib.request.build_opener(NoRedirect)
-          with opener.open(request, timeout=90) as response:
-              result = json.load(response)
+          upload = urllib.request.Request(
+              script_url,
+              data=("#!/bin/sh\n" + command + "\n").encode(),
+              headers={**headers, "Content-Type": "text/plain", "If-Match": "*"},
+              method="PUT"
+          )
+          with opener.open(upload, timeout=30):
+              pass
+          try:
+              with opener.open(request, timeout=90) as response:
+                  result = json.load(response)
+          finally:
+              cleanup = urllib.request.Request(script_url, headers=headers, method="DELETE")
+              with opener.open(cleanup, timeout=30):
+                  pass
           exit_code = result.get("ExitCode", result.get("exitCode"))
           if exit_code != 0:
               print("SCM command exit code:", exit_code)
