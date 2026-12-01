@@ -41,6 +41,7 @@ jobs:
           import base64
           import json
           import os
+          import shlex
           import urllib.parse
           import urllib.request
           import xml.etree.ElementTree as ET
@@ -66,8 +67,16 @@ jobs:
           # legacy test sessions separately and start fresh only on this upgrade.
           command = (
               "set -eu; "
+              "if [ -r node_modules/govuk-prototype-kit/package.json ]; then "
               "grep -m 1 '\"version\": \"13.20.6\"' "
               "node_modules/govuk-prototype-kit/package.json; "
+              "elif [ -r node_modules.tar.gz ]; then "
+              "entry=$(tar -tzf node_modules.tar.gz | "
+              "grep -E '^(\\./)?(node_modules/)?govuk-prototype-kit/package.json$'); "
+              "test -n \"$entry\"; "
+              "tar -xOzf node_modules.tar.gz \"$entry\" | "
+              "grep -m 1 '\"version\": \"13.20.6\"'; "
+              "else echo 'Kit installation metadata is unavailable in SCM'; exit 1; fi; "
               "mkdir -p .tmp; "
               "if [ ! -f .tmp/kit-session-format-13-20-6 ]; then "
               "if [ -d .tmp/sessions ]; then "
@@ -85,7 +94,7 @@ jobs:
           request = urllib.request.Request(
               "https://" + hostname + "/api/command",
               data=json.dumps({
-                  "command": command,
+                  "command": "/bin/sh -c " + shlex.quote(command),
                   "dir": "/home/site/wwwroot"
               }).encode(),
               headers={
@@ -101,7 +110,10 @@ jobs:
           opener = urllib.request.build_opener(NoRedirect)
           with opener.open(request, timeout=90) as response:
               result = json.load(response)
-          if result.get("ExitCode") != 0:
+          exit_code = result.get("ExitCode", result.get("exitCode"))
+          if exit_code != 0:
+              print("SCM command exit code:", exit_code)
+              print(str(result.get("Error", result.get("error", "")))[:1200])
               raise RuntimeError("Patched Kit/session verification failed")
           print("Deployed Kit 13.20.6 verified; legacy session archive complete")
           PY
