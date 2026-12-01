@@ -67,6 +67,7 @@ jobs:
           # legacy test sessions separately and start fresh only on this upgrade.
           command = (
               "set -eu; "
+              "cd \"${0%/*}\"; "
               "if [ -r node_modules/govuk-prototype-kit/package.json ]; then "
               "grep -m 1 '\"version\": \"13.20.6\"' "
               "node_modules/govuk-prototype-kit/package.json; "
@@ -138,6 +139,7 @@ jobs:
           exit_code = result.get("ExitCode", result.get("exitCode"))
           if exit_code != 0:
               print("SCM command exit code:", exit_code)
+              print(str(result.get("Output", result.get("output", "")))[:1200])
               print(str(result.get("Error", result.get("error", "")))[:1200])
               raise RuntimeError("Patched Kit/session verification failed")
           print("Deployed Kit 13.20.6 verified; legacy session archive complete")
