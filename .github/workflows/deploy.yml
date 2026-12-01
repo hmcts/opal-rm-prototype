@@ -41,6 +41,7 @@ jobs:
           import base64
           import json
           import os
+          import urllib.error
           import urllib.parse
           import urllib.request
           import xml.etree.ElementTree as ET
@@ -119,15 +120,21 @@ jobs:
               headers={**headers, "Content-Type": "text/plain", "If-Match": "*"},
               method="PUT"
           )
-          with opener.open(upload, timeout=30):
-              pass
           try:
+              with opener.open(upload, timeout=30):
+                  pass
               with opener.open(request, timeout=90) as response:
                   result = json.load(response)
           finally:
-              cleanup = urllib.request.Request(script_url, headers=headers, method="DELETE")
-              with opener.open(cleanup, timeout=30):
-                  pass
+              cleanup = urllib.request.Request(
+                  script_url, headers={**headers, "If-Match": "*"}, method="DELETE"
+              )
+              try:
+                  with opener.open(cleanup, timeout=30):
+                      pass
+              except urllib.error.HTTPError as error:
+                  if error.code != 404:
+                      raise
           exit_code = result.get("ExitCode", result.get("exitCode"))
           if exit_code != 0:
               print("SCM command exit code:", exit_code)
