@@ -30,7 +30,6 @@ jobs:
       - name: Check patched Kit before deployment
         run: |
           node -e "if (require('govuk-prototype-kit/package.json').version !== '13.20.6') process.exit(1)"
-          echo "DEPLOY_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
 
       - name: Deploy
         uses: azure/webapps-deploy@v3
@@ -38,8 +37,6 @@ jobs:
           app-name: opal-rm-prototype
           publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
 
-      - name: Verify application startup from read-only logs
+      - name: Check live password gate readiness
         timeout-minutes: 5
-        env:
-          AZURE_PUBLISH_PROFILE: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
         run: python3 scripts/verify-deployment.py

@@ -3,6 +3,9 @@
 // https://prototype-kit.service.gov.uk/docs/create-routes
 //
 
+// Prepare sessions before the Kit starts accepting prototype requests.
+require('../scripts/prepare-kit-sessions')
+
 const govukPrototypeKit = require('govuk-prototype-kit')
 const resultDefinitions = require('./data/resulting-result-definitions')
 const sessionDataDefaults = require('./data/session-data-defaults')
