@@ -64,7 +64,7 @@
   {{ mojAlert({
     variant: "success",
     dismissible: true,
-    html: repayThirdPartyAmount + " repaid to 3rd party."
+    html: repayThirdPartyAmount + " repaid to third party."
   }) }}
 {% endif %}
 
@@ -102,7 +102,7 @@
               href: "/finance/suspense/repay-respondent?ref=" + item.referenceNumber
             },
             {
-              text: "Repay to 3rd party",
+              text: "Repay to third party",
               href: "/finance/suspense/confirm-repay-third-party?ref=" + item.referenceNumber
             }
           ]
@@ -193,6 +193,8 @@
                 {% set financeCellHtml %}
                   {% if transaction.typeLabel %}
                     {{ transaction.typeLabel }} ({{ transaction.type }})
+                  {% elseif transaction.type == "Repay to 3rd party" %}
+                    Repay to third party
                   {% else %}
                     {{ transaction.type }}
                   {% endif %}
