@@ -1,0 +1,13 @@
+{% extends "finance/checks/layout.html" %}
+{% block financeContent %}
+  {% if tabs %}{{ mojSubNavigation({label: "Report navigation", items: tabs}) }}{% endif %}
+  {% if tabs and reportTitle %}<h2 class="govuk-heading-m">{{ reportTitle }}</h2>{% endif %}
+  {% if createHref %}{{ govukButton({text: "Create report", href: createHref}) }}{% endif %}
+  {% if createAction %}<form method="post" action="{{ createAction }}">{{ govukButton({text: "Create report"}) }}</form>{% endif %}
+  <h2 class="govuk-heading-m">{{ period }}</h2>
+  {% if refreshAction and (rows.length or refreshWhenEmpty) %}<form method="post" action="{{ refreshAction }}">{{ govukButton({text: "Refresh", classes: "govuk-button--secondary"}) }}</form>{% endif %}
+  {% if rows.length %}
+    {{ govukTable({head: head, rows: rows, attributes: {"data-module": "moj-sortable-table"}, classes: "govuk-!-margin-bottom-0" if pagination}) }}
+    {% if pagination %}{{ mojPagination(pagination) }}{% endif %}
+  {% else %}<p class="govuk-body">{{ emptyMessage or "No reports have been created." }}</p>{% endif %}
+{% endblock %}

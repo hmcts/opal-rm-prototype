@@ -1,13 +1,13 @@
 {% extends "finance/payments-in/layout.html" %}
+{% set reportsNavigationHref = "/finance/reports/checks" %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% block paymentContent %}
 <div class="govuk-grid-row"><div class="govuk-grid-column-two-thirds">
-  {{ govukInsetText({ text: "Apart from Manual cash input and Automatic cash input, these finance journeys are indicative. They are based on the Fines prototype and will be reviewed for RM individually." }) }}
   <h2 class="govuk-heading-m">Checks</h2>
   <ul class="govuk-list govuk-list--spaced">
-    <li><a class="govuk-link" href="/finance/daily-checks">Daily checks</a> {{ govukTag({ text: "To review", classes: "govuk-tag--grey govuk-!-margin-left-2" }) }}</li>
-    <li><a class="govuk-link" href="/finance/month-end">Month end</a> {{ govukTag({ text: "To review", classes: "govuk-tag--grey govuk-!-margin-left-2" }) }}</li>
-    <li><a class="govuk-link" href="/finance/quarter-year-end">Quarter and year end</a> {{ govukTag({ text: "To review", classes: "govuk-tag--grey govuk-!-margin-left-2" }) }}</li>
+    <li><a class="govuk-link" href="/finance/daily-checks">Daily checks</a></li>
+    <li><a class="govuk-link" href="/finance/month-end">Month end</a></li>
+    <li><a class="govuk-link" href="/finance/quarter-year-end">Quarter and year end</a></li>
   </ul>
   <h2 class="govuk-heading-m">Payments in</h2>
   <ul class="govuk-list govuk-list--spaced">
@@ -19,9 +19,15 @@
   </ul>
   <h2 class="govuk-heading-m">Payments out</h2>
   <p class="govuk-body"><a class="govuk-link" href="/finance/repayment">Repayment</a> {{ govukTag({ text: "To review", classes: "govuk-tag--grey govuk-!-margin-left-2" }) }}</p>
+  <h2 class="govuk-heading-m">Financial movements</h2>
+  <ul class="govuk-list govuk-list--spaced">
+    <li><a class="govuk-link" href="/finance/financial-movements/print-cheques">Print cheques</a></li>
+    <li><a class="govuk-link" href="/finance/financial-movements/process-presented-cheques">Automated presented cheques</a></li>
+    <li><a class="govuk-link" href="/finance/financial-movements/payout">Pay out</a></li>
+  </ul>
   <h2 class="govuk-heading-m">Suspense</h2>
   <ul class="govuk-list govuk-list--spaced">
-    <li><a class="govuk-link" href="/finance/suspense">Manage suspense items</a> {{ govukTag({ text: "To review", classes: "govuk-tag--grey govuk-!-margin-left-2" }) }}</li>
+    <li><a class="govuk-link" href="/finance/suspense">Manage suspense items</a></li>
   </ul>
 </div></div>
 {% endblock %}

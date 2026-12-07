@@ -1,0 +1,8 @@
+{% extends "finance/checks/layout.html" %}
+{% block financeContent %}
+<div class="govuk-grid-row"><div class="govuk-grid-column-two-thirds">
+<p class="govuk-body">{{ message }}</p>
+{% if warnings %}<ul class="govuk-list govuk-list--bullet">{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>{% endif %}
+<p class="govuk-body"><a class="govuk-link" href="/finance">Return to finance</a></p>
+</div></div>
+{% endblock %}

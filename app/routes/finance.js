@@ -6,6 +6,9 @@ const examples = require('../data/finance-examples.json')
 
 module.exports = function financeJourneys(helpers) {
   const router = express.Router()
+  // The supplied RM journeys take precedence over the retained source routes below.
+  router.use(require('./finance-checks')(helpers))
+  router.use(require('./finance-suspense')(helpers))
   const { suspenseItems, cheques, bacsPayments, minorCreditorAccounts, staticReports } = structuredClone(examples)
   const rmAccounts = helpers.accounts()
   cheques.forEach((cheque,index) => {

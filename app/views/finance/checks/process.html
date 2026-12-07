@@ -1,0 +1,14 @@
+{% extends "finance/checks/layout.html" %}
+{% block financeContent %}
+{{ mojSubNavigation({label: "Presented cheques", items: tabs}) }}
+{% if processing %}
+{{ mojAlert({variant: "information", title: "Files processing", text: processing + (" file is being processed" if processing == 1 else " files are being processed"), dismissible: false}) }}
+<form method="post" action="{{ refreshAction }}">{{ govukButton({text: "Refresh", classes: "govuk-button--secondary"}) }}</form>
+{% endif %}
+<h2 class="govuk-heading-m">To process</h2>
+{% if files.length %}
+{% set fileRows = [] %}{% for file in files %}{% set ignored = fileRows.push([{text: file}]) %}{% endfor %}
+{{ govukTable({head: [{text: "File name", attributes: {"aria-sort": "none"} }], rows: fileRows, attributes: {"data-module": "moj-sortable-table"} }) }}
+<form method="post" action="{{ formAction }}">{{ govukButton({text: "Process"}) }}</form>
+{% elif not processing %}<p class="govuk-body">There are no files to process.</p>{% endif %}
+{% endblock %}

@@ -10,7 +10,7 @@
 
 {% block content %}
 {% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
-{% if sourceFlash %}{{ mojAlert({variant: "success", dismissible: true, text: sourceFlash}) }}{% endif %}
+{% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
 
 
 <div class="govuk-grid-row">
@@ -20,9 +20,10 @@
     <span class="govuk-caption-l">{{ suspenseRef }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
-    <form data-finance-form novalidate method="post" action="/finance/suspense/confirm-repay-third-party">
+    <form data-finance-form data-module="rm-route-guard" data-route-guard-active="{{ 'true' if routeGuardActive else 'false' }}" novalidate method="post" action="/finance/suspense/confirm-repay-third-party">
 
       <input type="hidden" name="suspenseRef" value="{{ suspenseRef }}">
+      <input type="hidden" name="suspenseVersion" value="{{ suspenseVersion }}">
 
 
       {% set 3rdPartyTypeIndividualHTML %}
@@ -31,6 +32,7 @@
         {{ govukInput({
           id: "3rdPartyTypeIndividualFirstName",
           name: "3rdPartyTypeIndividualFirstName",
+          hint: {text: "Include their middle names"},
           classes: "govuk-input--width-20",
           label: {
             text: "First names",
@@ -69,7 +71,7 @@
         fieldset: {
           legend: {
             text: "Select creditor type",
-            classes: "govuk-fieldset__legend--m"
+            classes: "govuk-fieldset__legend--s"
           }
         },
         items: [
@@ -95,7 +97,7 @@
       {% call govukFieldset({
         legend: {
           text: "Address",
-          classes: "govuk-fieldset__legend--m"
+          classes: "govuk-fieldset__legend--s"
         }
       }) %}
 
@@ -130,6 +132,10 @@
         , value: data["3rdPartyAddressL3"], errorMessage: fieldErrors["3rdPartyAddressL3"]}) }}
 
 
+        {{ govukInput({id: "3rdPartyAddressL4", name: "3rdPartyAddressL4", label: {text: "Address line 4"}, classes: "govuk-input--width-30", value: data["3rdPartyAddressL4"], errorMessage: fieldErrors["3rdPartyAddressL4"]}) }}
+
+        {{ govukInput({id: "3rdPartyAddressL5", name: "3rdPartyAddressL5", label: {text: "Address line 5"}, classes: "govuk-input--width-30", value: data["3rdPartyAddressL5"], errorMessage: fieldErrors["3rdPartyAddressL5"]}) }}
+
         {{ govukInput({
           label: {
             text: "Postcode",
@@ -139,9 +145,7 @@
           id: "3rdPartyPostCode",
           name: "3rdPartyPostCode"
         , value: data["3rdPartyPostCode"], errorMessage: fieldErrors["3rdPartyPostCode"]}) }}
-        {{ govukInput({id: "3rdPartyAddressL4", name: "3rdPartyAddressL4", label: {text: "Address line 4"}, classes: "govuk-input--width-30", value: data["3rdPartyAddressL4"], errorMessage: fieldErrors["3rdPartyAddressL4"]}) }}
 
-        {{ govukInput({id: "3rdPartyAddressL5", name: "3rdPartyAddressL5", label: {text: "Address line 5"}, classes: "govuk-input--width-30", value: data["3rdPartyAddressL5"], errorMessage: fieldErrors["3rdPartyAddressL5"]}) }}
 
 
       {% endcall %}
@@ -154,10 +158,10 @@
         id: "3rdPartAccountName",
         name: "3rdPartAccountName",
         label: {
-          text: "Name on the account",
+          text: "Name on account",
           classes: "govuk-label--s"
         },
-        classes: "govuk-input--width-30"
+        classes: "govuk-input--width-20"
       , value: data["3rdPartAccountName"], errorMessage: fieldErrors["3rdPartAccountName"]}) }}
 
       {{ govukInput({
@@ -188,7 +192,7 @@
           text: "Payment reference",
           classes: "govuk-label--s"
         },
-        classes: "govuk-input--width-10"
+        classes: "govuk-input--width-20"
       , value: data["3rdPartPaymentReference"], errorMessage: fieldErrors["3rdPartPaymentReference"]}) }}
 
       {% endset -%}
@@ -200,7 +204,7 @@
           legend: {
             text: "Payment method",
             isPageHeading: false,
-            classes: "govuk-fieldset__legend--m"
+            classes: "govuk-fieldset__legend--s"
           }
         },
         items: [
@@ -249,7 +253,7 @@
         id: "suspense-note",
         maxlength: 1000,
         label: {
-          text: "Enter suspense note",
+          text: "Enter suspense note (optional)",
           classes: "govuk-label--m",
           isPageHeading: false
         }

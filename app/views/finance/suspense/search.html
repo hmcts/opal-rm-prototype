@@ -9,7 +9,7 @@
 
 {% block content %}
 {% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
-{% if sourceFlash %}{{ mojAlert({variant: "success", dismissible: true, text: sourceFlash}) }}{% endif %}
+{% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
 
 
 <div class="govuk-grid-row">
@@ -24,7 +24,7 @@
 
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
-    <form data-finance-form novalidate method="post" action="/finance/suspense/search">
+    <form data-finance-form data-module="rm-route-guard" novalidate method="post" action="/finance/suspense/search">
 
       {% set businessUnitError = false %}
       {% set referenceNumberError = false %}

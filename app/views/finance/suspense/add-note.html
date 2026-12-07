@@ -9,7 +9,7 @@
 
 {% block content %}
 {% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
-{% if sourceFlash %}{{ mojAlert({variant: "success", dismissible: true, text: sourceFlash}) }}{% endif %}
+{% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
 
 
 <div class="govuk-grid-row">
@@ -21,7 +21,7 @@
       <span class="govuk-caption-l">{{ suspenseRef }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
-      {% set createdHtml %}{% if firstPaymentTxn.dateFormatted %}{{ firstPaymentTxn.dateFormatted }}{% else %}<span aria-label="No data">—</span>{% endif %}{% endset %}
+      {% set createdHtml %}{% if firstPaymentTxn.createdFormatted %}{{ firstPaymentTxn.createdFormatted }}{% else %}<span aria-label="No data">—</span>{% endif %}{% endset %}
       {% set typeHtml %}{% if firstPaymentTxn %}{{ firstPaymentTxn.typeLabel }} ({{ firstPaymentTxn.type }}){% else %}<span aria-label="No data">—</span>{% endif %}{% endset %}
       {% set detailHtml %}{% include "finance/suspense/_original-detail.html" %}{% endset %}
       {{ govukSummaryList({rows: [
@@ -31,9 +31,10 @@
       ]}) }}
     </div>
 
-    <form data-finance-form novalidate method="post" action="/finance/suspense/add-note">
+    <form data-finance-form data-module="rm-route-guard" data-route-guard-active="{{ 'true' if routeGuardActive else 'false' }}" novalidate method="post" action="/finance/suspense/add-note">
 
       <input type="hidden" name="suspenseRef" value="{{ suspenseRef }}">
+      <input type="hidden" name="suspenseVersion" value="{{ suspenseVersion }}">
 
 
 
