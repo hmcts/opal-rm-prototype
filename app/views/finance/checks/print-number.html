@@ -1,0 +1,11 @@
+{% extends "finance/checks/layout.html" %}
+{% block financeContent %}
+<div class="govuk-grid-row"><div class="govuk-grid-column-two-thirds">
+<p class="govuk-body govuk-!-font-weight-bold govuk-!-margin-bottom-1">Last cheque number</p><p class="govuk-body govuk-!-font-size-27 govuk-!-margin-bottom-6">{{ lastCheque }}</p>
+<form method="post" action="{{ formAction }}" data-finance-form data-module="rm-route-guard" data-route-guard-active="{{ 'true' if routeGuardActive else 'false' }}" novalidate>
+{{ govukInput({id: "nextChequeNumber", name: "nextChequeNumber", label: {text: "Next cheque number", classes: "govuk-label--s"}, classes: "govuk-input--width-10", inputmode: "numeric", value: values.nextChequeNumber, errorMessage: fieldErrors.nextChequeNumber, attributes: {"data-finance-last-cheque": lastChequeValue} }) }}
+<div id="cheque-match" hidden>{{ mojAlert({variant: "information", title: "Cheque sequence", text: "0 cheques are missing", disableAutoFocus: true, role: "status"}) }}</div>
+<div id="cheque-gap" hidden>{{ mojAlert({variant: "warning", title: "Missing cheques", html: '<span data-finance-missing-cheques></span>', disableAutoFocus: true, role: "status"}) }}</div>
+<div class="govuk-button-group">{{ govukButton({text: "Confirm and print"}) }}<a class="govuk-link" href="{{ cancelHref }}">Cancel</a></div>
+</form></div></div>
+{% endblock %}

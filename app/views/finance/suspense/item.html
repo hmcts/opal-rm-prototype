@@ -24,7 +24,7 @@
 {% block content %}
 
 {% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
-{% if sourceFlash %}{{ mojAlert({variant: "success", dismissible: true, text: sourceFlash}) }}{% endif %}
+{% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
 
 
 
@@ -79,9 +79,9 @@
 <div class="govuk-grid-row">
   <div class="govuk-grid-column-full">
     <div class="moj-page-header-actions govuk-!-margin-bottom-4"><div class="moj-page-header-actions__title">
-
+        <span class="govuk-caption-l">Manage suspense</span>
         <h1 class="govuk-heading-l govuk-!-margin-bottom-0">{{ pageName }}</h1>
-      </div><div class="moj-page-header-actions__actions"><div class="moj-button-group moj-button-group--inline govuk-!-margin-bottom-0">
+      </div>{% if canManage %}<div class="moj-page-header-actions__actions"><div class="moj-button-group moj-button-group--inline govuk-!-margin-bottom-0">
         {{ mojButtonMenu({
           classes: "govuk-!-margin-bottom-3",
           button: {
@@ -121,7 +121,7 @@
         }) }}
 
 
-      </div></div>
+      </div></div>{% endif %}
     </div>
   </div>
 </div>
@@ -131,7 +131,7 @@
 <dl class="govuk-grid-row govuk-!-margin-bottom-0">
   <div class="govuk-grid-column-one-quarter">
     <dt class="govuk-body-s govuk-!-font-weight-bold govuk-!-margin-bottom-1">Created</dt>
-    <dd class="govuk-body-s govuk-!-margin-left-0 govuk-!-margin-bottom-3">{% if firstPaymentTxn.dateFormatted %}{{ firstPaymentTxn.dateFormatted }}{% else %}<span aria-label="No data">—</span>{% endif %}</dd>
+    <dd class="govuk-body-s govuk-!-margin-left-0 govuk-!-margin-bottom-3">{% if firstPaymentTxn.createdFormatted %}{{ firstPaymentTxn.createdFormatted }}{% else %}<span aria-label="No data">—</span>{% endif %}</dd>
   </div>
   <div class="govuk-grid-column-one-quarter">
     <dt class="govuk-body-s govuk-!-font-weight-bold govuk-!-margin-bottom-1">Type</dt>
@@ -176,11 +176,11 @@
 
 {% set financeRows1 = [] %}
 
-            {% for transaction in item.transactions %}
+            {% for transaction in history %}
               {% set financeRow1 = [] %}
 
                 {% set financeCellHtml %}{{ transaction.dateFormatted }}{% endset %}
-{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>' }) %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>', attributes: {"data-sort-value": transaction.date} }) %}
                 {% set financeCellHtml %}
                   {% if transaction.authorName %}
                     {{ transaction.authorName }}
@@ -204,7 +204,7 @@
                   {% if transaction.detail %}
                     {{ transaction.detail | safe }}
                   {% elif transaction.paymentInType == "Manual adjustment" %}
-                  {{ PartyTerm }}: <a href="#">{{ transaction.accountNumber }}</a> <span>|</span> {{ transaction.accountName }}
+                  {{ PartyTerm }}: {% if transaction.accountHref %}<a class="govuk-link" href="{{ transaction.accountHref }}">{{ transaction.accountNumber }}</a>{% else %}{{ transaction.accountNumber }}{% endif %} <span>|</span> {{ transaction.accountName }}
                   {% elif transaction.paymentInType == "Manual" %}
                   Manual payment <span>|</span> {{ transaction.paymentMethod }}
                   {% elif transaction.paymentInType == "Auto" %}
@@ -228,7 +228,7 @@
                     {% endif %}
                   {% endif %}
                 {% endset %}
-{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>', format: "numeric" }) %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>', format: "numeric", attributes: {"data-sort-value": transaction.amount if transaction.amount is defined else -9007199254740991} }) %}
 
 {% set ignored = financeRows1.push(financeRow1) %}
             {% endfor %}

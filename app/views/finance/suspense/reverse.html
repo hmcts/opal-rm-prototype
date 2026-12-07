@@ -10,7 +10,7 @@
 
 {% block content %}
 {% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
-{% if sourceFlash %}{{ mojAlert({variant: "success", dismissible: true, text: sourceFlash}) }}{% endif %}
+{% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
 
 
 <div class="govuk-grid-row">
@@ -33,9 +33,10 @@
       ]
     }) }}
 
-    <form data-finance-form novalidate method="post" action="/finance/suspense/reverse">
+    <form data-finance-form data-module="rm-route-guard" data-route-guard-active="{{ 'true' if routeGuardActive else 'false' }}" novalidate method="post" action="/finance/suspense/reverse">
 
       <input type="hidden" name="suspenseRef" value="{{ suspenseRef }}">
+      <input type="hidden" name="suspenseVersion" value="{{ suspenseVersion }}">
 
       <input type="hidden" name="reverseAmount" value="{{ item.balance }}">
 
@@ -44,7 +45,7 @@
         id: "suspense-note",
         maxlength: 1000,
         label: {
-          text: "Enter suspense note",
+          text: "Enter suspense note (optional)",
           classes: "govuk-label--m",
           isPageHeading: false
         }

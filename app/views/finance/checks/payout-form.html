@@ -1,0 +1,14 @@
+{% extends "finance/checks/layout.html" %}
+{% block financeContent %}
+<div class="govuk-grid-row"><div class="govuk-grid-column-two-thirds">
+<form method="post" action="{{ formAction }}" data-finance-form novalidate data-module="rm-route-guard" data-route-guard-active="{{ 'true' if routeGuardActive else 'false' }}">
+{% if payoutType == "Normal" %}{{ govukCheckboxes({idPrefix: "includeMajor", name: "includeMajor", items: [{text: "Include major creditors", value: "yes", checked: "yes" in (values.includeMajor or [])}]}) }}{% endif %}
+{{ govukRadios({idPrefix: "processingOption", name: "processingOption", fieldset: {legend: {text: "Payment processing option", classes: "govuk-fieldset__legend--s"} }, items: [{text: "Hold", value: "Hold"}, {text: "Release", value: "Release"}], value: values.processingOption, errorMessage: fieldErrors.processingOption}) }}
+{{ govukInput({id: "minimumPayment", name: "minimumPayment", classes: "govuk-input--width-5", inputmode: "decimal", prefix: {text: "£"}, label: {text: "Minimum payment", classes: "govuk-label--s"}, value: values.minimumPayment, errorMessage: fieldErrors.minimumPayment}) }}
+{% if payoutType == "Demand" %}
+{{ govukInput({id: "respondentAccount", name: "respondentAccount", classes: "govuk-input--width-10", label: {text: "Respondent account number", classes: "govuk-label--s"}, value: values.respondentAccount, errorMessage: fieldErrors.respondentAccount, attributes: {"data-finance-account-check": accountNames | dump} }) }}
+<div id="respondent-check" hidden role="status" aria-live="polite">{{ govukInsetText({classes: "app-age-box govuk-!-display-block govuk-!-padding-4", html: '<p class="govuk-body govuk-!-font-weight-bold govuk-!-margin-bottom-2" data-finance-account-result></p><p class="govuk-body govuk-!-margin-bottom-0" data-finance-account-detail></p>'}) }}</div>
+{% endif %}
+<div class="govuk-button-group">{{ govukButton({text: "Pay out"}) }}<a class="govuk-link" href="{{ cancelHref }}">Cancel</a></div>
+</form></div></div>
+{% endblock %}

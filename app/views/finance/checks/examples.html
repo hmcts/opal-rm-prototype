@@ -1,0 +1,16 @@
+{% extends "finance/checks/layout.html" %}
+{% block financeContent %}
+<div class="govuk-grid-row"><div class="govuk-grid-column-two-thirds">
+{{ govukInsetText({text: "These examples reset only the Finance checks, financial movements and suspense examples in this browser session. Payments in and case data are preserved. No real payments are made, files sent to a bank or cheques printed."}) }}
+<p class="govuk-body">For the List and delete example, suspense item 900 is the fictional eligible item in the Unidentified category. This example does not establish the final RM deletion rules.</p>
+<form method="post" action="/finance/prototype-examples">
+{{ govukRadios({name: "example", fieldset: {legend: {text: "Select an example", classes: "govuk-fieldset__legend--m"} }, items: [
+  {text: "Standard examples", value: "standard", checked: true}, {text: "Empty queues and lists", value: "empty"},
+  {text: "Report generation error", value: "report-error"}, {text: "Report initiation error", value: "instance-error"}, {text: "Payout processing error", value: "payout-error"}, {text: "Report with no records", value: "no-records"},
+  {text: "Quarter and year end prerequisites completed", value: "ready-quarter"},
+  {text: "View suspense items only", value: "view-only"}, {text: "No Finance permissions", value: "no-access"},
+  {text: "Checks without payout permission", value: "checks-only"}, {text: "More than 25 records and a previous-day report", value: "history"}
+]}) }}
+{{ govukButton({text: "Use example"}) }}
+</form></div></div>
+{% endblock %}

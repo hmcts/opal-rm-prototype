@@ -1,0 +1,11 @@
+{% extends "finance/checks/layout.html" %}
+{% block financeContent %}
+<form method="post" action="{{ formAction }}" data-finance-form novalidate>
+{{ govukRadios({idPrefix: "payoutType", name: "payoutType", classes: "govuk-radios--small govuk-radios--inline", fieldset: {legend: {text: "Pay creditors", classes: "govuk-fieldset__legend--m"} }, items: [{text: "Normal", value: "Normal"}, {text: "Demand", value: "Demand"}], value: values.payoutType, errorMessage: fieldErrors.payoutType}) }}
+{{ govukButton({text: "Continue"}) }}</form>
+<h2 class="govuk-heading-m">Today</h2>
+<form method="post" action="{{ refreshAction }}">{{ govukButton({text: "Refresh", classes: "govuk-button--secondary"}) }}</form>
+{% if rows.length %}
+{{ govukTable({head: head, rows: rows, attributes: {"data-module": "moj-sortable-table"}, classes: "govuk-!-margin-bottom-0" if pagination}) }}{% if pagination %}{{ mojPagination(pagination) }}{% endif %}
+{% else %}<p class="govuk-body">No payouts have been made to creditors today.</p>{% endif %}
+{% endblock %}

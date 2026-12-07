@@ -1,0 +1,10 @@
+{% extends "finance/checks/layout.html" %}
+{% block financeContent %}
+{{ mojSubNavigation({label: "Cheque printing", items: tabs}) }}
+<h2 class="govuk-heading-m">To print</h2>
+{% if queue.major or queue.minor %}
+{{ govukTable({head: [{text: "Creditors", attributes: {"aria-sort": "none"} }, {text: "Cheques", format: "numeric", attributes: {"aria-sort": "none"} }], rows: [[{text: "Major creditor"}, {text: queue.major, format: "numeric", attributes: {"data-sort-value": queue.major} }], [{text: "Minor creditor"}, {text: queue.minor, format: "numeric", attributes: {"data-sort-value": queue.minor} }]], attributes: {"data-module": "moj-sortable-table"} }) }}
+<p class="govuk-body">Load cheques into the printer before continuing.</p>
+{{ govukButton({text: "Continue", href: nextHref}) }}
+{% else %}<p class="govuk-body">There are no cheques to print today.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "finance/layout.html" %}
+{% set containerClasses = "govuk-!-margin-left-6 govuk-!-margin-right-6" %}
+{% set footerContainerClasses = "govuk-!-margin-left-6 govuk-!-margin-right-6" %}
+{% block beforeContent %}{% if backHref %}{{ govukBackLink({text: "Back", href: backHref}) }}{% endif %}{% endblock %}
+{% block pageTitle %}{% if errorSummary.length %}Error: {% endif %}{{ pageName }} - {{ serviceName }}{% endblock %}
+{% block content %}
+  {% if errorSummary.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: errorSummary}) }}{% endif %}
+  {% if flash %}{{ mojAlert({variant: flash.variant, title: flash.text, text: flash.text, dismissible: true}) }}{% endif %}
+  <h1 class="govuk-heading-l">{{ pageName }}</h1>
+  {% block financeContent %}{% endblock %}
+{% endblock %}
+{% block pageScripts %}{{ super() }}<script src="/public/javascripts/finance-rm.js"></script>{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "finance/checks/layout.html" %}
+{% block financeContent %}
+<div class="govuk-grid-row"><div class="govuk-grid-column-two-thirds">
+  <h2 class="govuk-heading-m">General</h2>
+  {{ govukSummaryList({rows: general}) }}
+  {% if criteria.length %}<h2 class="govuk-heading-m">Report criteria</h2>{{ govukSummaryList({rows: criteria}) }}{% endif %}
+  {% if reportErrors.length %}<h2 class="govuk-heading-m">Errors</h2>{{ govukSummaryList({rows: reportErrors}) }}{% endif %}
+</div></div>
+{% endblock %}

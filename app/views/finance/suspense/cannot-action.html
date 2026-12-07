@@ -1,6 +1,23 @@
 {% extends "finance/layout" %}
 
+{% if attemptedAction in ["transfer", "confirm-transfer"] %}
+{% set pageName = "You cannot transfer to the respondent from this suspense item" %}
+{% set reason = "There is no money to transfer." %}
+{% elif attemptedAction == "pay-hmcts" %}
+{% set pageName = "You cannot transfer to HMCTS/Other from this suspense item" %}
+{% set reason = "There is no money to transfer." %}
+{% elif attemptedAction in ["repay-respondent", "confirm-repay-respondent"] %}
+{% set pageName = "You cannot repay to the respondent from this suspense item" %}
+{% set reason = "There is no money to repay." %}
+{% elif attemptedAction == "confirm-repay-third-party" %}
+{% set pageName = "You cannot repay to a third party from this suspense item" %}
+{% set reason = "There is no money to repay." %}
+{% elif attemptedAction == "reverse" %}
+{% set pageName = "You cannot reverse this suspense item" %}
+{% set reason = "There is no money to reverse." %}
+{% else %}
 {% set pageName = "You cannot transfer, repay or reverse this suspense item" %}
+{% endif %}
 
 
 
@@ -9,7 +26,7 @@
 
 {% block content %}
 {% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
-{% if sourceFlash %}{{ mojAlert({variant: "success", dismissible: true, text: sourceFlash}) }}{% endif %}
+{% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
 
 
 <div class="govuk-grid-row">
@@ -19,7 +36,7 @@
     <span class="govuk-caption-l">{{ suspenseRef }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
-    <p class="govuk-body">There is no money in this suspense item.</p>
+    <p class="govuk-body">{{ reason or "There is no money in this suspense item." }}</p>
 
     <p class="govuk-body">
       <a href="/finance/suspense/item?ref={{ suspenseRef }}" class="govuk-link govuk-link--no-visited-state">Go back</a>
