@@ -41,8 +41,7 @@ module.exports = function financeSuspense(helpers) {
     const orderedErrors = Object.entries(messages).sort((a, b) => fieldOrder.indexOf(a[0]) - fieldOrder.indexOf(b[0]))
     return res.render('finance/suspense/' + template, { sourceErrors: orderedErrors.map(([key, text]) => ({ text, href: '#' + (ids[key] || key) })),
       fieldErrors: Object.fromEntries(Object.entries(messages).map(([key, text]) => [key, { text }])), sourceFlash: message?.text, sourceFlashVariant: message?.variant,
-      showNav: ['search', 'item', 'not-found'].includes(template), containerClasses: 'govuk-!-margin-left-6 govuk-!-margin-right-6',
-      footerContainerClasses: 'govuk-!-margin-left-6 govuk-!-margin-right-6',
+      showNav: ['search', 'item', 'not-found'].includes(template),
       canManage: canManage(req), routeGuardActive: hasInput(draft), data: { serviceDomain: 'RM', ...draft, ...values.data }, suspenseRef: ref,
       suspenseVersion: item ? version(item) : '', respondentAccount: account, respondentRows: account ? helpers.accountRows(account) : [],
       outstandingBalance: account && Number(account.balance) > 0,

@@ -1,0 +1,6 @@
+// Configure both design systems before their container styles are compiled.
+@use "../../../node_modules/moj-frontend/moj/settings/measurements" with (
+  $moj-page-width: 1280px
+);
+
+$govuk-page-width: 1280px;
