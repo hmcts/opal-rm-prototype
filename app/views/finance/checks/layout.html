@@ -1,6 +1,4 @@
 {% extends "finance/layout.html" %}
-{% set containerClasses = "govuk-!-margin-left-6 govuk-!-margin-right-6" %}
-{% set footerContainerClasses = "govuk-!-margin-left-6 govuk-!-margin-right-6" %}
 {% block beforeContent %}{% if backHref %}{{ govukBackLink({text: "Back", href: backHref}) }}{% endif %}{% endblock %}
 {% block pageTitle %}{% if errorSummary.length %}Error: {% endif %}{{ pageName }} - {{ serviceName }}{% endblock %}
 {% block content %}
