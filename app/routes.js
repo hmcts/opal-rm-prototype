@@ -19216,10 +19216,14 @@ function fiAccount(number) {
     (/^\d{8}$/.test(input) && account.ref.slice(0, 8) === input))
 }
 
-function fiAccountRows(account) {
+function fiAccountRows(account, { multilineAddress = false, balanceLabel = 'Balance' } = {}) {
+  const addressRow = paySummary('Address', account.restricted ? 'Restricted' : account.address.join(', '))
+  if (multilineAddress && !account.restricted) {
+    const addressHtml = formatLinesHtml(account.address)
+    addressRow.value = { html: addressHtml === EMPTY_VALUE_TEXT ? EMPTY_VALUE_HTML : addressHtml }
+  }
   return [paySummary('Respondent account', account.ref), paySummary('Respondent', account.name),
-    paySummary('Address', account.restricted ? 'Restricted' : account.address.join(', ')),
-    paySummary('Balance', payMoney(account.balance)), paySummary('Applicant', account.applicantName)]
+    addressRow, paySummary(balanceLabel, payMoney(account.balance)), paySummary('Applicant', account.applicantName)]
 }
 
 function fiAccountField() {
