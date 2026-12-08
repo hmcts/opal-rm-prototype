@@ -75,13 +75,15 @@ https://prototype-kit.service.gov.uk/docs/how-to-use-layouts
       { href: "/prototype-admin/clear-data", text: "Clear data" }
     ] %}
   {% endif %}
-  {{ govukFooter({
+  {% set footerHtml = govukFooter({
     containerClasses: footerContainerClasses,
     meta: {
       items: footerItems,
       visuallyHiddenTitle: "Footer links"
     }
-  }) }}
+  }) %}
+  {# The footer link styles override the no-visited-state modifier. Use the standard link class with it. #}
+  {{ footerHtml | replace('class="govuk-footer__link', 'class="govuk-link govuk-link--no-visited-state') | safe }}
 {% endblock %}
 
 {% block header %}

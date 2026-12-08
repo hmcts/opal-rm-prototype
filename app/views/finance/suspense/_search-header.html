@@ -2,7 +2,7 @@
   <div class="govuk-width-container">
     {{ govukBackLink({text: "Back", href: "/finance/suspense/search"}) }}
     <div>
-      <div class="moj-search govuk-!-display-inline-block">
+      <div class="moj-search govuk-!-display-inline-block govuk-!-margin-top-2">
         <form data-finance-form data-module="rm-route-guard" novalidate action="/finance/suspense/quick-search" method="post" role="search" aria-label="Find suspense item">
           <input type="hidden" name="currentRef" value="{{ item.referenceNumber or referenceNumber }}">
           {{ govukInput({id: "search", name: "search", type: "search", classes: "moj-search__input govuk-input--width-20", label: {text: "Find suspense item", classes: "govuk-label--s moj-search__label"}, value: searchValue if searchValue is defined else referenceNumber or item.referenceNumber, errorMessage: fieldErrors.search}) }}
