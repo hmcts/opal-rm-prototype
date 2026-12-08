@@ -4181,6 +4181,24 @@ function applySharedFrequencyToRecordedOrderTerms(recordedTerms, sharedFrequency
   })
 }
 
+function amendRecordedOrderTermFrequency(recordedTerms, sharedFrequency) {
+  if (!hasValue(sharedFrequency)) {
+    return recordedTerms
+  }
+
+  return recordedTerms.map((term) => {
+    const frequencyField = findFrequencyField(getResultDefinition(term.code, 'orders'))
+
+    if (!frequencyField || term.responses?.[frequencyField.id] === sharedFrequency) {
+      return term
+    }
+
+    const [amendedTerm] = applySharedFrequencyToRecordedOrderTerms([term], sharedFrequency)
+    retainPreviousActiveCaseOrderTerm(cloneData(term), amendedTerm)
+    return amendedTerm
+  })
+}
+
 function isEditingAlternativeOrderTerm(sessionData) {
   const editIndex = Number(sessionData['alternative-edit-order-term-index'])
   return Number.isInteger(editIndex) && editIndex >= 0
@@ -10615,21 +10633,57 @@ function storeActiveCaseOrderTermSnapshot(req, caseId, termIndex, orderTerm) {
   }
 }
 
-function restoreActiveCaseOrderTermSnapshot(req, activeCase, caseId, termIndex) {
-  const snapshots = getActiveCaseOrderTermAmendSnapshotState(req)
-  const key = getActiveCaseOrderTermSnapshotKey(caseId, termIndex)
-  const snapshot = snapshots[key]
+function getActiveCaseOrderTermAmendDraft(req, activeCase, caseId, termIndex) {
+  const savedOrderTerm = activeCase ? getActiveCaseOrders(activeCase).terms[termIndex] : null
 
-  if (snapshot && getActiveCaseOrders(activeCase).terms[termIndex]) {
-    getActiveCaseOrders(activeCase).terms[termIndex] = snapshot
+  if (!savedOrderTerm) {
+    return null
   }
 
-  delete snapshots[key]
+  const drafts = req.session.data['active-case-amend-order-term-drafts'] || {}
+  req.session.data['active-case-amend-order-term-drafts'] = drafts
+  const key = getActiveCaseOrderTermSnapshotKey(caseId, termIndex)
+
+  if (!drafts[key]) {
+    storeActiveCaseOrderTermSnapshot(req, caseId, termIndex, savedOrderTerm)
+    drafts[key] = cloneData(savedOrderTerm)
+  }
+
+  return drafts[key]
 }
 
 function clearActiveCaseOrderTermSnapshot(req, caseId, termIndex) {
   const snapshots = getActiveCaseOrderTermAmendSnapshotState(req)
-  delete snapshots[getActiveCaseOrderTermSnapshotKey(caseId, termIndex)]
+  const key = getActiveCaseOrderTermSnapshotKey(caseId, termIndex)
+  delete snapshots[key]
+  delete req.session.data['active-case-amend-order-term-drafts']?.[key]
+}
+
+function clearActiveCaseOrderTermAmendDrafts(req, caseId) {
+  for (const stateKey of ['active-case-amend-order-term-snapshots', 'active-case-amend-order-term-drafts']) {
+    const state = req.session.data[stateKey] || {}
+    for (const key of Object.keys(state)) {
+      if (key.startsWith(`${caseId}:`)) {
+        delete state[key]
+      }
+    }
+  }
+}
+
+function hasActiveCaseOrderTermCreditorChanged(previousOrderTerm, orderTerm) {
+  if (!previousOrderTerm || !orderTerm) {
+    return false
+  }
+
+  // The same minor creditor can be selected through different order-term references.
+  if (previousOrderTerm.minorCreditorData && orderTerm.minorCreditorData) {
+    return JSON.stringify(previousOrderTerm.minorCreditorData) !== JSON.stringify(orderTerm.minorCreditorData)
+  }
+
+  return previousOrderTerm.creditor !== orderTerm.creditor ||
+    previousOrderTerm.creditorLabel !== orderTerm.creditorLabel ||
+    JSON.stringify(previousOrderTerm.minorCreditorData || null) !==
+      JSON.stringify(orderTerm.minorCreditorData || null)
 }
 
 function hasActiveCaseOrderTermCreditorOrAmountChanged(previousOrderTerm, orderTerm) {
@@ -10637,13 +10691,7 @@ function hasActiveCaseOrderTermCreditorOrAmountChanged(previousOrderTerm, orderT
     return false
   }
 
-  const creditorChanged =
-    previousOrderTerm.creditor !== orderTerm.creditor ||
-    previousOrderTerm.creditorLabel !== orderTerm.creditorLabel ||
-    JSON.stringify(previousOrderTerm.minorCreditorData || null) !==
-      JSON.stringify(orderTerm.minorCreditorData || null)
-
-  if (creditorChanged) {
+  if (hasActiveCaseOrderTermCreditorChanged(previousOrderTerm, orderTerm)) {
     return true
   }
 
@@ -11157,7 +11205,7 @@ function getActiveCaseOrderTermHistoryCell(orderTerm, column, activeCase, caseId
 
   if (column.key === 'dateAdded') {
     return {
-      text: formatDateForReview(orderTerm.dateAdded),
+      text: formatDateForReview(orderTerm.dateAdded).replace('Sept ', 'Sep '),
       sortValue: getDateSortValue(orderTerm.dateAdded)
     }
   }
@@ -11172,17 +11220,20 @@ function getActiveCaseOrderTermHistoryCell(orderTerm, column, activeCase, caseId
   const definition = getResultDefinition(orderTerm?.code, 'orders')
   const field = definition?.responses?.find((response) => response.id === column.key)
   const value = orderTerm?.responses?.[column.key]
+  const frequencyField = findFrequencyField(definition)
   const displayValue = field?.type === 'date'
-    ? formatDateForReview(value)
+    ? formatDateForReview(value).replace('Sept ', 'Sep ')
     : field && isOrderTermAmountField(field)
-      ? formatOrderTermAmountForSummary(value)
+      ? formatOrderTermAmountWithFrequency(value, orderTerm?.responses?.[frequencyField?.id])
       : getActiveCaseOrderTermDisplay(field, value)
 
   return {
     text: displayValue || '',
     sortValue: field?.type === 'date'
       ? getDateSortValue(value)
-      : (displayValue || '')
+      : field && isOrderTermAmountField(field) && hasValue(value)
+        ? getArrearsPence(value)
+        : (displayValue || '')
   }
 }
 
@@ -11379,13 +11430,19 @@ function applyActiveOrderTermCreditor(targetOrderTerm, sourceOrderTerm) {
   }
 }
 
-function applyCreditorToAllActiveOrderTerms(activeCase, sourceOrderTerm) {
+function applyCreditorToAllActiveOrderTerms(activeCase, sourceOrderTerm, sourceTermIndex) {
   if (!sourceOrderTerm?.applyCreditorToAll) {
     return
   }
 
-  getActiveCaseOrders(activeCase).terms.forEach((orderTerm) => {
+  getActiveCaseOrders(activeCase).terms.forEach((orderTerm, index) => {
+    if (index === sourceTermIndex || !hasActiveCaseOrderTermCreditorChanged(orderTerm, sourceOrderTerm)) {
+      return
+    }
+
+    const previousOrderTerm = cloneData(orderTerm)
     applyActiveOrderTermCreditor(orderTerm, sourceOrderTerm)
+    retainPreviousActiveCaseOrderTerm(previousOrderTerm, orderTerm)
   })
 }
 
@@ -13356,6 +13413,8 @@ router.get('/active-case/:id', (req, res) => {
     return res.redirect('/create-cases?tab=approved')
   }
 
+  clearActiveCaseOrderTermAmendDrafts(req, id)
+
   const accountInactive = isInactiveCaseAccount(activeCase)
   const varyOrderApplication = getActiveCaseVaryOrderApplication(req, id)
   const previousVaryOrderApplications = getActiveCaseVaryOrderApplicationHistory(req, id)
@@ -13577,7 +13636,7 @@ router.post('/active-case/:id/order-details', (req, res, next) => {
     paymentFrequency: getSingleValue(req.body['order-payment-frequency']) || '',
     dateArrearsLastUpdated: getSingleValue(req.body['order-date-arrears-last-updated']) || ''
   }
-  orders.terms = applySharedFrequencyToRecordedOrderTerms(
+  orders.terms = amendRecordedOrderTermFrequency(
     orders.terms || [],
     orders.details.paymentFrequency
   )
@@ -14109,6 +14168,7 @@ function saveAddedActiveCaseOrderTerm(req, res, next) {
 
   updateOrderTermStatus(completedOrderTerm)
   applyCreditorToAllActiveOrderTerms(activeCase, completedOrderTerm)
+  delete completedOrderTerm.applyCreditorToAll
   getActiveCaseOrders(activeCase).terms.push(completedOrderTerm)
   const resultContext = getActiveCaseResultContext(req, id)
   if (resultContext) {
@@ -14155,13 +14215,32 @@ router.get('/active-case/:id/order-term/:index/history', (req, res) => {
     return res.redirect('/create-cases?tab=approved')
   }
 
+  const historyRows = getActiveCaseOrderTermHistoryRows(orderTerm, activeCase, id)
+  const pageSize = 25
+  const pageCount = Math.max(1, Math.ceil(historyRows.length / pageSize))
+  const page = Math.min(pageCount, Math.max(1, Number.parseInt(req.query.page, 10) || 1))
+  const offset = (page - 1) * pageSize
+  const baseHref = `/active-case/${id}/order-term/${termIndex}/history`
+
   return res.render('active-case/order-term-history', {
     showNav: false,
     activeCase,
     backHref: `/active-case/${id}?tab=orders`,
     termTitle: `${orderTerm.code} - ${orderTerm.title}`,
     termHistoryColumns: getActiveCaseOrderTermHistoryColumns(orderTerm),
-    termHistoryRows: getActiveCaseOrderTermHistoryRows(orderTerm, activeCase, id)
+    termHistoryRows: historyRows.slice(offset, offset + pageSize),
+    pagination: pageCount > 1 ? {
+      landmarkLabel: 'Order term history pagination',
+      items: Array.from({ length: pageCount }, (_, index) => ({
+        text: String(index + 1), href: `${baseHref}?page=${index + 1}`, selected: page === index + 1
+      })),
+      previous: page > 1 ? { text: 'Previous', href: `${baseHref}?page=${page - 1}` } : null,
+      next: page < pageCount ? { text: 'Next', href: `${baseHref}?page=${page + 1}` } : null,
+      results: {
+        from: offset + 1, to: Math.min(offset + pageSize, historyRows.length),
+        count: historyRows.length, text: 'order term versions'
+      }
+    } : null
   })
 })
 
@@ -14169,13 +14248,11 @@ router.get('/active-case/:id/order-term/:index/change', (req, res) => {
   const id = Number(req.params.id)
   const activeCase = getActiveCaseForOrderTermJourney(req, id)
   const termIndex = Number(req.params.index)
-  const orderTerm = activeCase ? getActiveCaseOrders(activeCase).terms[termIndex] : null
+  const orderTerm = getActiveCaseOrderTermAmendDraft(req, activeCase, id, termIndex)
 
   if (!activeCase || !orderTerm) {
     return res.redirect('/create-cases?tab=approved')
   }
-
-  storeActiveCaseOrderTermSnapshot(req, id, termIndex, orderTerm)
 
   const orderTermDefinition = getResultDefinition(orderTerm.code, 'orders')
   const sessionData = {
@@ -14220,7 +14297,7 @@ router.post('/active-case/:id/order-term/:index/change', (req, res, next) => {
   const id = Number(req.params.id)
   const activeCase = getActiveCaseForOrderTermJourney(req, id)
   const termIndex = Number(req.params.index)
-  const orderTerm = activeCase ? getActiveCaseOrders(activeCase).terms[termIndex] : null
+  const orderTerm = getActiveCaseOrderTermAmendDraft(req, activeCase, id, termIndex)
 
   if (!activeCase || !orderTerm) {
     return res.redirect('/create-cases?tab=approved')
@@ -14302,7 +14379,7 @@ router.get('/active-case/:id/order-term/:index/creditor', (req, res) => {
   const id = Number(req.params.id)
   const activeCase = getActiveCaseForOrderTermJourney(req, id)
   const termIndex = Number(req.params.index)
-  const orderTerm = activeCase ? getActiveCaseOrders(activeCase).terms[termIndex] : null
+  const orderTerm = getActiveCaseOrderTermAmendDraft(req, activeCase, id, termIndex)
 
   if (!activeCase || !orderTerm) {
     return res.redirect('/create-cases?tab=approved')
@@ -14337,7 +14414,7 @@ router.post('/active-case/:id/order-term/:index/creditor', (req, res, next) => {
   const id = Number(req.params.id)
   const activeCase = getActiveCaseForOrderTermJourney(req, id)
   const termIndex = Number(req.params.index)
-  const orderTerm = activeCase ? getActiveCaseOrders(activeCase).terms[termIndex] : null
+  const orderTerm = getActiveCaseOrderTermAmendDraft(req, activeCase, id, termIndex)
 
   if (!activeCase || !orderTerm) {
     return res.redirect('/create-cases?tab=approved')
@@ -14449,7 +14526,7 @@ router.get('/active-case/:id/order-term/:index/creditor/add-minor-creditor', (re
   const id = Number(req.params.id)
   const activeCase = getActiveCaseForOrderTermJourney(req, id)
   const termIndex = Number(req.params.index)
-  const orderTerm = activeCase ? getActiveCaseOrders(activeCase).terms[termIndex] : null
+  const orderTerm = getActiveCaseOrderTermAmendDraft(req, activeCase, id, termIndex)
 
   if (!activeCase || !orderTerm) {
     return res.redirect('/create-cases?tab=approved')
@@ -14470,7 +14547,7 @@ router.post('/active-case/:id/order-term/:index/creditor/add-minor-creditor', (r
   const id = Number(req.params.id)
   const activeCase = getActiveCaseForOrderTermJourney(req, id)
   const termIndex = Number(req.params.index)
-  const orderTerm = activeCase ? getActiveCaseOrders(activeCase).terms[termIndex] : null
+  const orderTerm = getActiveCaseOrderTermAmendDraft(req, activeCase, id, termIndex)
 
   if (!activeCase || !orderTerm) {
     return res.redirect('/create-cases?tab=approved')
@@ -14504,7 +14581,7 @@ router.get('/active-case/:id/order-term/:index/creditor/remove-minor-creditor', 
   const id = Number(req.params.id)
   const activeCase = getActiveCaseForOrderTermJourney(req, id)
   const termIndex = Number(req.params.index)
-  const orderTerm = activeCase ? getActiveCaseOrders(activeCase).terms[termIndex] : null
+  const orderTerm = getActiveCaseOrderTermAmendDraft(req, activeCase, id, termIndex)
   const pendingMinorCreditor = orderTerm?.pendingMinorCreditor || orderTerm?.minorCreditorData || null
 
   if (!activeCase || !orderTerm) {
@@ -14529,7 +14606,7 @@ router.post('/active-case/:id/order-term/:index/creditor/remove-minor-creditor',
   const id = Number(req.params.id)
   const activeCase = getActiveCaseForOrderTermJourney(req, id)
   const termIndex = Number(req.params.index)
-  const orderTerm = activeCase ? getActiveCaseOrders(activeCase).terms[termIndex] : null
+  const orderTerm = getActiveCaseOrderTermAmendDraft(req, activeCase, id, termIndex)
 
   if (!activeCase || !orderTerm) {
     return res.redirect('/create-cases?tab=approved')
@@ -14549,7 +14626,7 @@ router.get('/active-case/:id/order-term/:index/review', (req, res) => {
   const id = Number(req.params.id)
   const activeCase = getActiveCaseForOrderTermJourney(req, id)
   const termIndex = Number(req.params.index)
-  const orderTerm = activeCase ? getActiveCaseOrders(activeCase).terms[termIndex] : null
+  const orderTerm = getActiveCaseOrderTermAmendDraft(req, activeCase, id, termIndex)
 
   if (!activeCase || !orderTerm) {
     return res.redirect('/create-cases?tab=approved')
@@ -14561,7 +14638,10 @@ router.get('/active-case/:id/order-term/:index/review', (req, res) => {
     formAction: `/active-case/${id}/order-term/${termIndex}/review`,
     cancelHref: `/active-case/${id}/order-term/${termIndex}/cancel`,
     orderTermCard: {
-      ...getActiveCaseOrderTermCard(orderTerm, termIndex, id, activeCase),
+      ...getActiveCaseOrderTermCard(orderTerm, termIndex, id, {
+        ...activeCase,
+        isPendingResultWorkingCase: true
+      }),
       changeHref: `/active-case/${id}/order-term/${termIndex}/change`
     },
     showApplyCreditorToAllInset: orderTerm.applyCreditorToAll === true,
@@ -14574,10 +14654,16 @@ function saveAmendedActiveCaseOrderTerm(req, res, next) {
   const id = Number(req.params.id)
   const activeCase = getActiveCaseForOrderTermJourney(req, id)
   const termIndex = Number(req.params.index)
-  const orderTerm = activeCase ? getActiveCaseOrders(activeCase).terms[termIndex] : null
+  const key = getActiveCaseOrderTermSnapshotKey(id, termIndex)
+  const orderTerm = req.session.data['active-case-amend-order-term-drafts']?.[key]
+  const orders = activeCase ? getActiveCaseOrders(activeCase) : null
 
-  if (!activeCase || !orderTerm) {
+  if (!orders?.terms[termIndex]) {
     return res.redirect('/create-cases?tab=approved')
+  }
+
+  if (!orderTerm) {
+    return res.redirect(getActiveCaseOrderTermReturnHref(getActiveCaseResultContext(req, id), activeCase, id))
   }
 
   const snapshots = getActiveCaseOrderTermAmendSnapshotState(req)
@@ -14588,7 +14674,7 @@ function saveAmendedActiveCaseOrderTerm(req, res, next) {
   }
 
   updateOrderTermStatus(orderTerm)
-  applyCreditorToAllActiveOrderTerms(activeCase, orderTerm)
+  applyCreditorToAllActiveOrderTerms(activeCase, orderTerm, termIndex)
   const resultContext = getActiveCaseResultContext(req, id)
   if (resultContext && previousOrderTerm) {
     resultContext.arrearsAdjustmentPence = (resultContext.arrearsAdjustmentPence || 0) +
@@ -14596,6 +14682,7 @@ function saveAmendedActiveCaseOrderTerm(req, res, next) {
   }
   delete orderTerm.applyCreditorToAll
   delete orderTerm.pendingMinorCreditor
+  orders.terms[termIndex] = cloneData(orderTerm)
   commitInactiveAccountOrderDraft(req, id, activeCase)
   clearActiveCaseOrderTermSnapshot(req, id, termIndex)
   setActiveCaseSuccessMessage(req, resultContext ? getActiveCaseResultReviewHref(resultContext) : `/active-case/${id}`,
@@ -14609,14 +14696,9 @@ router.post('/active-case/:id/order-term/:index/review', saveAmendedActiveCaseOr
 
 router.get('/active-case/:id/order-term/:index/cancel', (req, res, next) => {
   const id = Number(req.params.id)
-  const activeCase = getActiveCaseForOrderTermJourney(req, id)
   const termIndex = Number(req.params.index)
-  const orderTerm = activeCase ? getActiveCaseOrders(activeCase).terms[termIndex] : null
 
-  if (activeCase && orderTerm) {
-    restoreActiveCaseOrderTermSnapshot(req, activeCase, id, termIndex)
-  }
-
+  clearActiveCaseOrderTermSnapshot(req, id, termIndex)
   clearInactiveAccountOrderDraft(req, id)
   const resultContext = getActiveCaseResultContext(req, id)
   return redirectWithSessionSave(req, res, next,
@@ -14625,14 +14707,9 @@ router.get('/active-case/:id/order-term/:index/cancel', (req, res, next) => {
 
 router.post('/active-case/:id/order-term/:index/cancel', (req, res, next) => {
   const id = Number(req.params.id)
-  const activeCase = getActiveCaseForOrderTermJourney(req, id)
   const termIndex = Number(req.params.index)
-  const orderTerm = activeCase ? getActiveCaseOrders(activeCase).terms[termIndex] : null
 
-  if (activeCase && orderTerm) {
-    restoreActiveCaseOrderTermSnapshot(req, activeCase, id, termIndex)
-  }
-
+  clearActiveCaseOrderTermSnapshot(req, id, termIndex)
   clearInactiveAccountOrderDraft(req, id)
   const resultContext = getActiveCaseResultContext(req, id)
   return redirectWithSessionSave(req, res, next,
