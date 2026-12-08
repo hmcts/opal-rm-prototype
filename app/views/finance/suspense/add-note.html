@@ -1,5 +1,6 @@
 {% extends "finance/layout" %}
 
+{% set pageCaption = "Manage suspense" %}
 {% set pageName = "Add suspense note" %}
 
 
@@ -18,7 +19,7 @@
 
     <div>
 
-      <span class="govuk-caption-l">{{ suspenseRef }}</span>
+      <span class="govuk-caption-l">{{ pageCaption }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
       {% set createdHtml %}{% if firstPaymentTxn.createdFormatted %}{{ firstPaymentTxn.createdFormatted }}{% else %}<span aria-label="No data">—</span>{% endif %}{% endset %}
@@ -54,7 +55,7 @@
           text: "Save note"
         }) }}
 
-        <a class="govuk-link" href="/finance/suspense/item?ref={{ suspenseRef }}">Cancel</a>
+        <a class="govuk-link govuk-link--no-visited-state" href="/finance/suspense/item?ref={{ suspenseRef }}">Cancel</a>
       </div>
 
     </form>
