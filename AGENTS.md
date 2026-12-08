@@ -5,6 +5,21 @@
 - It uses the GOV.UK Design System, GOV.UK Prototype Components, and the MOJ Design System / MOJ Frontend.
 - Treat this as a prototype, not a production service. Prioritise speed of iteration, clarity, and faithful use of the design systems over production-grade architecture.
 
+## Git collaboration workflow
+- Multiple designers work in this repository. Before starting any work, inspect the working tree and identify the repository, remote, agreed base branch and intended working branch. Preserve existing local changes and other contributors' work.
+- Fetch the latest remote changes, then update the relevant branch with `git pull --ff-only <remote> <branch>` before editing. Use `origin/main` as the base for new work unless the user specifies another base.
+- Work on a branch specific to the task. Create a new `codex/` branch from the updated agreed base if one does not already exist for that task. Reuse an existing branch only when it belongs to the same task and has been brought up to date. Do not start new work on an unrelated task's branch or directly on `main`.
+- If updating fails, histories have diverged, changes would conflict, or the destination is unclear, stop and explain the issue. Never force-push, reset, discard changes or bypass this workflow without the user's explicit authorisation.
+- Before every push to an existing remote branch, identify the repository, remote and destination branch, then run `git pull --ff-only <remote> <branch>` again. Push only if the pull succeeds and the relevant checks pass.
+- Before the initial push of a new remote branch, fetch and confirm that the agreed base branch is incorporated.
+- In the completion report, state which branch was pulled, whether the pull succeeded, and whether a push was performed and succeeded.
+
+## Deployment authorisation
+- Deploy only when the user explicitly instructs deployment of the specific changes being delivered. An instruction to inspect, review, fix, test, commit or push does not itself authorise deployment.
+- Earlier deployment permission applies only to the changes it covered. Do not carry it forward to subsequent fixes, follow-up requests or unrelated work.
+- A merge or push that triggers automatic deployment is a deployment action and requires the same explicit instruction. This includes merging or pushing to `main`, which triggers the Azure deployment workflow.
+- If deployment has not been explicitly instructed for the current changes, complete the authorised local work and verification, leave the result ready for review, and wait for the user's deployment instruction.
+
 ## Core rules
 - Skills are local-only and may contain sensitive IP. Never stage, commit or push skill packages or their contents to GitHub, including with force-add. Preserve the skill exclusions in `.gitignore`.
 - Use components and patterns from the GOV.UK Design System, GOV.UK Prototype Components, and MOJ Design System wherever possible.
