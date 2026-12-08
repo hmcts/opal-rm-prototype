@@ -1,9 +1,8 @@
 {% extends "finance/layout" %}
 
+{% set pageCaption = "Manage suspense" %}
 {% set pageName = "Suspense item not found" %}
-
-
-
+{% set showNav = false %}
 
 
 {% block beforeContent %}
@@ -28,6 +27,7 @@
     {% if false %}
 
     {% endif %}
+    <span class="govuk-caption-l">{{ pageCaption }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
 
@@ -38,7 +38,7 @@
       <li>the reference number was entered incorrectly</li>
       <li>the suspense item does not exist{% if false %}{% endif %}</li>
     </ul>
-    <p class="govuk-body"><a class="govuk-link" href="/finance/suspense/search">Go back</a></p>
+    <p class="govuk-body"><a class="govuk-link govuk-link--no-visited-state" href="/finance/suspense/search">Go back</a></p>
 
   </div>
 </div>
