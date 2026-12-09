@@ -2,6 +2,9 @@ const express = require(require.resolve('express', { paths: [require.resolve('go
 const examples = require('../data/finance-examples.json')
 const { state, flash, takeFlash, list, hasInput, date } = require('./finance-rm-state')
 
+const previousExampleReference = '123'
+const suspenseExample = examples.suspenseItems.find(item => item.id === 'susp-013')
+
 module.exports = function financeSuspense(helpers) {
   const router = express.Router(), base = '/finance/suspense', escape = helpers.escapeHtml
   const actions = ['transfer', 'confirm-transfer', 'repay-respondent', 'confirm-repay-respondent', 'confirm-repay-third-party', 'pay-hmcts', 'reverse', 'add-note']
@@ -11,8 +14,12 @@ module.exports = function financeSuspense(helpers) {
     const context = state(req)
     if (!context.suspense) {
       const legacy = req.session.data.financeUcd || {}
-      context.suspense = structuredClone(examples.suspenseItems).map(item => ({ ...item,
-        transactions: [...(legacy.suspenseTransactions?.[item.referenceNumber] || []).map(txn => ({ ...txn, sessionMovement: true })), ...item.transactions], notes: [...(legacy.suspenseNotes?.[item.referenceNumber] || []), ...item.notes] }))
+      context.suspense = structuredClone(examples.suspenseItems).map(item => {
+        const legacyReference = item.id === suspenseExample.id ? previousExampleReference : item.referenceNumber
+        return { ...item,
+          transactions: [...(legacy.suspenseTransactions?.[legacyReference] || []).map(txn => ({ ...txn, sessionMovement: true })), ...item.transactions],
+          notes: [...(legacy.suspenseNotes?.[legacyReference] || []), ...item.notes] }
+      })
       // Explicit fictional exhausted item for the blocked-action and List and delete examples.
       context.suspense.push({ referenceNumber: '900', balance: 0, balanceFormatted: '£0.00', transactions: [{ firstPayment: true, date: new Date().toISOString(), dateFormatted: date(new Date()), type: 'UN', typeLabel: 'Unidentified amount', paymentInType: 'Auto', accountNumber: '12345678A', source: 'allpay', amount: 0, amountFormatted: '£0.00' }], notes: [] })
       if (context.longHistory) for (let i = 0; i < 30; i++) context.suspense[0].notes.push({ text: 'Example history note ' + (i + 1), dateAdded: new Date(Date.now() - i * 1000).toISOString(), dateAddedFormatted: date(new Date()), authorName: 'Joe Bloggs' })
@@ -23,6 +30,29 @@ module.exports = function financeSuspense(helpers) {
   const amount = item => item.balance + item.transactions.filter(txn => txn.sessionMovement).reduce((total, txn) => total + txn.amount, 0)
   const version = item => item.transactions.length + item.notes.length
   const draftKey = (ref, action) => 'suspense/' + ref + '/' + action
+  function migrateExampleReference(context) {
+    const item = context.suspense?.find(item => item.id === suspenseExample.id && item.referenceNumber === previousExampleReference)
+    if (!item) return
+
+    const reference = suspenseExample.referenceNumber
+    item.referenceNumber = reference
+    context.removedSuspense = context.removedSuspense.map(ref => ref === previousExampleReference ? reference : ref)
+    for (const creditor of context.credits) {
+      if (creditor.suspenseRef === previousExampleReference) creditor.suspenseRef = reference
+    }
+    for (const action of actions) {
+      const oldDraft = draftKey(previousExampleReference, action)
+      if (Object.hasOwn(context.drafts, oldDraft)) {
+        context.drafts[draftKey(reference, action)] = context.drafts[oldDraft]
+        delete context.drafts[oldDraft]
+      }
+      const oldTarget = previousExampleReference + '/' + action
+      if (context.targets && Object.hasOwn(context.targets, oldTarget)) {
+        context.targets[reference + '/' + action] = context.targets[oldTarget]
+        delete context.targets[oldTarget]
+      }
+    }
+  }
   const accountFor = value => {
     const ref = String(value || '').trim().toUpperCase()
     return helpers.accounts().find(account => account.ref === ref || (/^\d{8}$/.test(ref) && account.ref.slice(0, 8) === ref))
@@ -33,6 +63,9 @@ module.exports = function financeSuspense(helpers) {
     const ref = values.suspenseRef || item?.referenceNumber
     const target = ref ? state(req).targets?.[ref + '/' + action.replace('confirm-', '')] : null
     const account = accountFor(target)
+    const accountRowOptions = template === 'confirm-transfer'
+      ? { multilineAddress: true, balanceLabel: 'Account balance' }
+      : undefined
     const original = item?.transactions.find(txn => txn.firstPayment)
     const snapshot = item ? { ...item, balance: amount(item), balanceFormatted: helpers.money(String(amount(item))), firstPaymentTransaction: original ? { ...original, createdFormatted: date(original.date, true) } : null } : null
     const ids = { accountNumber: 'account-number', suspenseNote: 'suspense-note' }
@@ -43,13 +76,18 @@ module.exports = function financeSuspense(helpers) {
       fieldErrors: Object.fromEntries(Object.entries(messages).map(([key, text]) => [key, { text }])), sourceFlash: message?.text, sourceFlashVariant: message?.variant,
       showNav: ['search', 'item', 'not-found'].includes(template),
       canManage: canManage(req), routeGuardActive: hasInput(draft), data: { serviceDomain: 'RM', ...draft, ...values.data }, suspenseRef: ref,
-      suspenseVersion: item ? version(item) : '', respondentAccount: account, respondentRows: account ? helpers.accountRows(account) : [],
+      suspenseVersion: item ? version(item) : '', respondentAccount: account, respondentRows: account ? helpers.accountRows(account, accountRowOptions) : [],
       outstandingBalance: account && Number(account.balance) > 0,
       backHref: ref ? base + '/item?ref=' + ref : '/finance', ...values, item: snapshot,
       firstPaymentTxn: snapshot?.firstPaymentTransaction })
   }
   function denied(req, res) { return res.render('finance/checks/message', { pageName: 'You do not have permission to manage suspense items', message: 'Contact your administrator if you need access.', backHref: '/finance', sourceErrors: [], errorSummary: [], showNav: false }) }
-  router.use('/suspense', (req, res, next) => state(req).role === 'none' ? denied(req, res) : next())
+  router.use('/suspense', (req, res, next) => {
+    const context = state(req)
+    if (context.role === 'none') return denied(req, res)
+    migrateExampleReference(context)
+    next()
+  })
   router.all(/^\/suspense\/(?:transfer-maintenance-paid-in-advance|advance(?:\/review)?)(?:\.html)?\/?$/, (req, res) => redirect(req, res, '/finance'))
   router.get('/suspense', (req, res) => redirect(req, res, base + '/search'))
   router.get('/suspense/search', (req, res) => render(req, res, 'search', { data: { suspenseReference: '' } }))
@@ -166,7 +204,8 @@ module.exports = function financeSuspense(helpers) {
       } else if (action === 'confirm-repay-third-party') {
         type = 'Repaid to third party'
         const name = body['3rdPartyType'] === 'Company' ? body['3rdPartyTypeIndividualCompanyName'] : [body['3rdPartyTypeIndividualTitle'], body['3rdPartyTypeIndividualFirstName'], body['3rdPartyTypeIndividualLastName']].filter(Boolean).join(' ')
-        const address = [1, 2, 3, 4, 5].map(n => body['3rdPartyAddressL' + n]).concat(body['3rdPartyPostCode']).filter(Boolean).join(', ')
+        const country = body['3rdPartyCountry'] ? helpers.getCountryLabel(body['3rdPartyCountry']) : ''
+        const address = [1, 2, 3, 4, 5].map(n => body['3rdPartyAddressL' + n]).concat(body['3rdPartyPostCode'], country).filter(Boolean).join(', ')
         const reference = String(25000083 + context.credits.length) + 'L'
         const bank = body.partyPaymentMethod === 'Pay by BACS' ? { name: body['3rdPartAccountName'], sortCode: body['3rdPartSortCode'], accountNumber: body['3rdPartAccountNumber'], reference: body['3rdPartPaymentReference'] } : null
         context.credits.push({ reference, suspenseRef: item.referenceNumber, name, address, method: body.partyPaymentMethod, amount: amountInPence, bank })

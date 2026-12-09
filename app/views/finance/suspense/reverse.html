@@ -1,5 +1,6 @@
 {% extends "finance/layout" %}
 
+{% set pageCaption = "Manage suspense" %}
 {% set pageName = "Confirm and reverse" %}
 
 
@@ -17,7 +18,7 @@
   <div class="govuk-grid-column-two-thirds">
 
 
-    <span class="govuk-caption-l">{{ suspenseRef }}</span>
+    <span class="govuk-caption-l">{{ pageCaption }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
     {{ govukSummaryList({

@@ -2,6 +2,7 @@
 
 {% set partyTerm = "respondent" if data['serviceDomain'] == "Fines" else "respondent" %}
 {% set pageName = "Confirm and repay " + partyTerm %}
+{% set pageCaption = "Manage suspense" %}
 
 
 
@@ -18,7 +19,7 @@
   <div class="govuk-grid-column-two-thirds">
 
 
-    <span class="govuk-caption-l">{{ suspenseRef }}</span>
+    <span class="govuk-caption-l">{{ pageCaption }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
 

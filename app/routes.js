@@ -19179,7 +19179,7 @@ router.get(payBase + '/:template', (req, res) => res.redirect('/finance'))
 // Screen-specific Finance journeys; reviewed Payments In remains separate.
 router.use('/finance', require('./routes/finance')({
   parseMoney: payParseMoney, money: payMoney, escapeHtml, accounts: payAccounts, accountRows: fiAccountRows,
-  currentUser: prototypeCurrentUserName, page: payPage, validDate: (value) => parseStrictDateInput(value).kind === 'valid'
+  currentUser: prototypeCurrentUserName, page: payPage, getCountryLabel, validDate: (value) => parseStrictDateInput(value).kind === 'valid'
 }))
 
 // Shared Finance forms and compatibility continuations for existing URLs.
@@ -19293,10 +19293,14 @@ function fiAccount(number) {
     (/^\d{8}$/.test(input) && account.ref.slice(0, 8) === input))
 }
 
-function fiAccountRows(account) {
+function fiAccountRows(account, { multilineAddress = false, balanceLabel = 'Balance' } = {}) {
+  const addressRow = paySummary('Address', account.restricted ? 'Restricted' : account.address.join(', '))
+  if (multilineAddress && !account.restricted) {
+    const addressHtml = formatLinesHtml(account.address)
+    addressRow.value = { html: addressHtml === EMPTY_VALUE_TEXT ? EMPTY_VALUE_HTML : addressHtml }
+  }
   return [paySummary('Respondent account', account.ref), paySummary('Respondent', account.name),
-    paySummary('Address', account.restricted ? 'Restricted' : account.address.join(', ')),
-    paySummary('Balance', payMoney(account.balance)), paySummary('Applicant', account.applicantName)]
+    addressRow, paySummary(balanceLabel, payMoney(account.balance)), paySummary('Applicant', account.applicantName)]
 }
 
 function fiAccountField() {

@@ -1,6 +1,8 @@
 {% extends "finance/layout" %}
 
+
 {% set partyTerm = "respondent" if data['serviceDomain'] == "Fines" else "respondent" %}
+{% set pageCaption = "Manage suspense" %}
 {% set pageName = "Transfer to " + partyTerm %}
 
 
@@ -17,7 +19,7 @@
   <div class="govuk-grid-column-two-thirds">
 
 
-    <span class="govuk-caption-l">{{ suspenseRef }}</span>
+    <span class="govuk-caption-l">{{ pageCaption }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
     <form data-finance-form data-module="rm-route-guard" data-route-guard-active="{{ 'true' if routeGuardActive else 'false' }}" novalidate method="post" action="/finance/suspense/transfer">
@@ -44,7 +46,7 @@
           text: "Search"
         }) }}
 
-        <a class="govuk-link" href="/finance/suspense/item?ref={{ suspenseRef }}">Cancel</a>
+        <a class="govuk-link govuk-link--no-visited-state" href="/finance/suspense/item?ref={{ suspenseRef }}">Cancel</a>
       </div>
 
     </form>
