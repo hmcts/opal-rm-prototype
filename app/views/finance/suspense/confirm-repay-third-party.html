@@ -154,9 +154,10 @@
           label: { text: "Country" },
           classes: "govuk-!-width-two-thirds",
           items: getCountrySelectItems(data["3rdPartyCountry"]),
+          errorMessage: fieldErrors["3rdPartyCountry"],
           attributes: {
             autocomplete: "country-name",
-            "data-module": "autocomplete",
+            "data-module": "autocomplete" if not fieldErrors["3rdPartyCountry"],
             "data-display-menu": "overlay",
             "data-dropdown-arrow": "chevron",
             "data-show-no-options-found": "true",
@@ -168,50 +169,87 @@
 
 
 
-      {% set BACSHTML %}
 
-      {{ govukInput({
-        id: "3rdPartAccountName",
-        name: "3rdPartAccountName",
-        label: {
-          text: "Name on account",
-          classes: "govuk-label--s"
-        },
-        classes: "govuk-input--width-20"
-      , value: data["3rdPartAccountName"], errorMessage: fieldErrors["3rdPartAccountName"]}) }}
 
-      {{ govukInput({
-        id: "3rdPartSortCode",
-        name: "3rdPartSortCode",
-        label: {
-          text: "Sort code",
-          classes: "govuk-label--s"
-        },
-        classes: "govuk-input--width-5"
-      , value: data["3rdPartSortCode"], errorMessage: fieldErrors["3rdPartSortCode"]}) }}
+      {% set ukBankDetails %}
+        {{ govukInput({
+          name: "3rdPartAccountName",
+          label: { text: "Name on account", classes: "govuk-label--s" },
+          classes: "govuk-input--width-20",
+          value: data["3rdPartAccountName"],
+          errorMessage: fieldErrors["3rdPartAccountName"]
+        }) }}
+        {{ govukInput({
+          name: "3rdPartSortCode",
+          label: { text: "Sort code", classes: "govuk-label--s" },
+          hint: { text: "Enter 6 digits, for example 12-34-56" },
+          classes: "govuk-input--width-5",
+          inputmode: "numeric",
+          value: data["3rdPartSortCode"],
+          errorMessage: fieldErrors["3rdPartSortCode"]
+        }) }}
+        {{ govukInput({
+          name: "3rdPartAccountNumber",
+          label: { text: "Account number", classes: "govuk-label--s" },
+          hint: { text: "Enter 6 to 8 digits" },
+          classes: "govuk-input--width-10",
+          inputmode: "numeric",
+          value: data["3rdPartAccountNumber"],
+          errorMessage: fieldErrors["3rdPartAccountNumber"]
+        }) }}
+        {{ govukInput({
+          name: "3rdPartPaymentReference",
+          label: { text: "Payment reference", classes: "govuk-label--s" },
+          hint: { text: "Enter up to 18 characters" },
+          classes: "govuk-input--width-20",
+          value: data["3rdPartPaymentReference"],
+          errorMessage: fieldErrors["3rdPartPaymentReference"]
+        }) }}
+      {% endset %}
 
-      {{ govukInput({
-        id: "3rdPartAccountNumber",
-        name: "3rdPartAccountNumber",
-        value: data['3rdPartAccountNumber'],
-        label: {
-          text: "Account number",
-          classes: "govuk-label--s"
-        },
-        classes: "govuk-input--width-10"
-      , value: data["3rdPartAccountNumber"], errorMessage: fieldErrors["3rdPartAccountNumber"]}) }}
-
-      {{ govukInput({
-        id: "3rdPartPaymentReference",
-        name: "3rdPartPaymentReference",
-        label: {
-          text: "Payment reference",
-          classes: "govuk-label--s"
-        },
-        classes: "govuk-input--width-20"
-      , value: data["3rdPartPaymentReference"], errorMessage: fieldErrors["3rdPartPaymentReference"]}) }}
-
-      {% endset -%}
+      {% set nonUkBankDetails %}
+        {{ govukInput({
+          name: "3rdPartNonUkAccountName",
+          label: { text: "Name on account", classes: "govuk-label--s" },
+          classes: "govuk-input--width-20",
+          value: data["3rdPartNonUkAccountName"],
+          errorMessage: fieldErrors["3rdPartNonUkAccountName"]
+        }) }}
+        {{ govukInput({
+          name: "3rdPartNonUkSortCode",
+          label: { text: "Sort or branch code (optional)", classes: "govuk-label--s" },
+          hint: { text: "Enter up to 12 digits" },
+          classes: "govuk-input--width-10",
+          inputmode: "numeric",
+          value: data["3rdPartNonUkSortCode"],
+          errorMessage: fieldErrors["3rdPartNonUkSortCode"]
+        }) }}
+        {{ govukInput({
+          name: "3rdPartBicOrSwiftCode",
+          label: { text: "BIC or SWIFT code", classes: "govuk-label--s" },
+          hint: { text: "Enter 8 or 11 characters" },
+          classes: "govuk-input--width-10",
+          spellcheck: false,
+          value: data["3rdPartBicOrSwiftCode"],
+          errorMessage: fieldErrors["3rdPartBicOrSwiftCode"]
+        }) }}
+        {{ govukInput({
+          name: "3rdPartIBAN",
+          label: { text: "IBAN", classes: "govuk-label--s" },
+          classes: "govuk-input--width-30",
+          spellcheck: false,
+          value: data["3rdPartIBAN"],
+          errorMessage: fieldErrors["3rdPartIBAN"]
+        }) }}
+        {{ govukInput({
+          name: "3rdPartNonUkPaymentReference",
+          label: { text: "Payment reference", classes: "govuk-label--s" },
+          hint: { text: "Enter up to 18 characters" },
+          classes: "govuk-input--width-20",
+          value: data["3rdPartNonUkPaymentReference"],
+          errorMessage: fieldErrors["3rdPartNonUkPaymentReference"]
+        }) }}
+      {% endset %}
 
       {{ govukRadios({
         name: "partyPaymentMethod",
@@ -229,14 +267,21 @@
             text: "Pay by cheque"
           },
           {
-            value: "Pay by BACS",
-            text: "Pay by BACS",
+            value: "Pay by BACS (UK)",
+            text: "Pay by BACS (UK)",
             conditional: {
-              html: BACSHTML
+              html: ukBankDetails
+            }
+          },
+          {
+            value: "Pay by bank transfer (non-UK)",
+            text: "Pay by bank transfer (non-UK)",
+            conditional: {
+              html: nonUkBankDetails
             }
           }
         ]
-      , value: data["partyPaymentMethod"], errorMessage: fieldErrors["partyPaymentMethod"]}) }}
+      , value: "Pay by BACS (UK)" if data["partyPaymentMethod"] === "Pay by BACS" else data["partyPaymentMethod"], errorMessage: fieldErrors["partyPaymentMethod"]}) }}
 
       {# Size modifiers: xl, l, m #}
 
