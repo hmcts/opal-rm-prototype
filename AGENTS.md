@@ -6,9 +6,9 @@
 - Treat this as a prototype, not a production service. Prioritise speed of iteration, clarity, and faithful use of the design systems over production-grade architecture.
 
 ## Git collaboration workflow
-- Multiple designers work in this repository. Before starting any work, inspect the working tree and identify the repository, remote, agreed base branch and intended working branch. Preserve existing local changes and other contributors' work.
-- Fetch the latest remote changes, then update the relevant branch with `git pull --ff-only <remote> <branch>` before editing. Use `origin/main` as the base for new work unless the user specifies another base.
-- Work on a branch specific to the task. Create a new `codex/` branch from the updated agreed base if one does not already exist for that task. Reuse an existing branch only when it belongs to the same task and has been brought up to date. Do not start new work on an unrelated task's branch or directly on `main`.
+- Multiple designers work in this repository. Before starting any work, inspect the working tree and identify the repository, remote and agreed working branch. Preserve existing local changes and other contributors' work.
+- Before starting a new piece of work, fetch the latest remote changes and update the agreed working branch with `git pull --ff-only <remote> <branch>` before editing.
+- Reuse the current agreed working branch by default. Do not automatically create a new branch for each task. Create or switch branches only when requested or agreed with the user.
 - If updating fails, histories have diverged, changes would conflict, or the destination is unclear, stop and explain the issue. Never force-push, reset, discard changes or bypass this workflow without the user's explicit authorisation.
 - Before every push to an existing remote branch, identify the repository, remote and destination branch, then run `git pull --ff-only <remote> <branch>` again. Push only if the pull succeeds and the relevant checks pass.
 - Before the initial push of a new remote branch, fetch and confirm that the agreed base branch is incorporated.
