@@ -1,6 +1,7 @@
 {% extends "layouts/main.html" %}
 
 {% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "moj/components/pagination/macro.njk" import mojPagination %}
 
 {% set showNav = false %}
 
@@ -41,8 +42,10 @@
                   {% if cell.sortValue is defined and cell.sortValue != "" %}data-sort-value="{{ cell.sortValue }}"{% endif %}>
                   {% if cell.html %}
                     {{ cell.html | safe }}
-                  {% else %}
+                  {% elif cell.text %}
                     {{ cell.text }}
+                  {% else %}
+                    <span role="img" aria-label="No data">—</span>
                   {% endif %}
                 </td>
               {% endfor %}
@@ -50,6 +53,7 @@
           {% endfor %}
         </tbody>
       </table>
+      {% if pagination %}{{ mojPagination(pagination) }}{% endif %}
     </div>
   </div>
 {% endblock %}
