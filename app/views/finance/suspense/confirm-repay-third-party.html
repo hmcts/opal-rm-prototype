@@ -139,15 +139,30 @@
 
         {{ govukInput({
           label: {
-            text: "Postcode",
+            text: "Postal or zip code",
             classes: "govuk-label"
           },
           classes: "govuk-input--width-10",
           id: "3rdPartyPostCode",
-          name: "3rdPartyPostCode"
+          name: "3rdPartyPostCode",
+          autocomplete: "postal-code"
         , value: data["3rdPartyPostCode"], errorMessage: fieldErrors["3rdPartyPostCode"]}) }}
 
-
+        {{ govukSelect({
+          id: "3rdPartyCountry",
+          name: "3rdPartyCountry",
+          label: { text: "Country" },
+          classes: "govuk-!-width-two-thirds",
+          items: getCountrySelectItems(data["3rdPartyCountry"]),
+          attributes: {
+            autocomplete: "country-name",
+            "data-module": "autocomplete",
+            "data-display-menu": "overlay",
+            "data-dropdown-arrow": "chevron",
+            "data-show-no-options-found": "true",
+            "data-allow-clear": "true"
+          }
+        }) }}
 
       {% endcall %}
 

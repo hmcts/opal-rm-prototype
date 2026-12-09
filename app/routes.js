@@ -19102,7 +19102,7 @@ router.get(payBase + '/:template', (req, res) => res.redirect('/finance'))
 // Screen-specific Finance journeys; reviewed Payments In remains separate.
 router.use('/finance', require('./routes/finance')({
   parseMoney: payParseMoney, money: payMoney, escapeHtml, accounts: payAccounts, accountRows: fiAccountRows,
-  currentUser: prototypeCurrentUserName, page: payPage, validDate: (value) => parseStrictDateInput(value).kind === 'valid'
+  currentUser: prototypeCurrentUserName, page: payPage, getCountryLabel, validDate: (value) => parseStrictDateInput(value).kind === 'valid'
 }))
 
 // Shared Finance forms and compatibility continuations for existing URLs.
