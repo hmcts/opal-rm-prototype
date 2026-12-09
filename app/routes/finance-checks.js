@@ -1,7 +1,7 @@
 const express = require(require.resolve('express', { paths: [require.resolve('govuk-prototype-kit')] }))
 const { randomUUID } = require('node:crypto')
 const design = require('../data/finance-rm-designs')
-const { state, flash, takeFlash, list, hasInput, date, datetime, today, parseDate } = require('./finance-rm-state')
+const { BUSINESS_UNIT, state, flash, takeFlash, list, hasInput, date, datetime, today, parseDate } = require('./finance-rm-state')
 const { download } = require('./finance-report-download')
 
 module.exports = function financeChecks(helpers) {
@@ -17,8 +17,10 @@ module.exports = function financeChecks(helpers) {
     req.session.save(error => error ? res.status(500).send('The example could not be saved. Try again.') : res.redirect(href))
   }
   function render(req, res, template, values) {
+    const showBusinessUnitCaption = (['reports', 'criteria', 'payout', 'payout-form', 'print', 'print-number', 'process'].includes(template) && !values?.history) ||
+      (template === 'message' && values?.pageName === 'You cannot start quarter and year end')
     return res.render('finance/checks/' + template, { sourceErrors: [], errorSummary: [], fieldErrors: {}, values: {},
-      flash: takeFlash(req), showNav: false, routeGuardActive: hasInput(values?.values), ...values })
+      flash: takeFlash(req), showNav: false, showBusinessUnitCaption, routeGuardActive: hasInput(values?.values), ...values })
   }
   function denied(req, res) { return render(req, res, 'message', { pageName: 'You do not have permission to access this page', message: 'Contact your administrator if you need access.', backHref: base }) }
   function errors(req, res, template, values, messages) {
@@ -40,7 +42,7 @@ module.exports = function financeChecks(helpers) {
     const context = state(req), definition = design.reports[key]
     const noRecords = context.outcome === 'No records' || (key === 'suspense' && criteria.type === 'Movements' && !criteria.from && !criteria.to)
     const report = { id: String(context.nextId++), key, originGroup: req.params.group, created: new Date().toISOString(), author: typeof helpers.currentUser === 'string' ? helpers.currentUser : 'Joe Bloggs',
-      status: 'In progress', target: noRecords ? 'No records' : context.outcome, count: 7, amount: 125000, criteria, ...extra }
+      status: 'In progress', target: noRecords ? 'No records' : context.outcome, count: 7, amount: 125000, criteria, ...extra, businessUnit: BUSINESS_UNIT }
     report.title = reportTitle(report)
     context.reports.unshift(report)
     return report
@@ -69,6 +71,7 @@ module.exports = function financeChecks(helpers) {
     report.title = reportTitle(report)
     const definition = design.reports[report.key], unavailable = ['In progress', 'Error'].includes(report.status)
     const general = [row('Status', report.status), row('Date created', datetime(report.created, true)),
+      row('Business unit', BUSINESS_UNIT),
       row('No. of records', unavailable || (definition.noCount && report.status !== 'No records') ? null : report.count), row('Created by', report.author)]
     const criteria = []
     if (report.key === 'suspense') {
@@ -93,10 +96,10 @@ module.exports = function financeChecks(helpers) {
   function reportTable(req, reports, group, screen, history = false) {
     const page = helpers.page(reports, req, history ? base + '/reports/checks' + (req.query.type ? '?type=' + encodeURIComponent(req.query.type) : '') : url(group, screen))
     const rows = page.items.map(report => { report.originGroup ||= group; report.title = reportTitle(report); return [
-      { html: link(url(group, 'reports/' + report.id), datetime(report.created), report.title), attributes: { 'data-sort-value': report.created } }, cell(report.title), cell(report.author), cell(report.status),
+      { html: link(url(group, 'reports/' + report.id), datetime(report.created), report.title), attributes: { 'data-sort-value': report.created } }, cell(report.title), cell(BUSINESS_UNIT), cell(report.author), cell(report.status),
       { html: ['Ready', 'No records'].includes(report.status) ? design.reports[report.key].formats.map(format => link(url(group, 'reports/' + report.id + '/download/' + format.toLowerCase()), format, report.title + ' created ' + datetime(report.created))).join(' ') : '<span aria-label="No data">—</span>' }
     ] })
-    return { head: ['Date and time', 'Title', 'Created by', 'Status', 'Actions'].map(text => ({ text, attributes: text === 'Actions' ? {} : { 'aria-sort': text === 'Date and time' ? 'descending' : 'none' } })), rows, pagination: page.pagination, history }
+    return { head: ['Date and time', 'Title', 'Business unit', 'Created by', 'Status', 'Actions'].map(text => ({ text, attributes: text === 'Actions' ? {} : { 'aria-sort': text === 'Date and time' ? 'descending' : 'none' } })), rows, pagination: page.pagination, history }
   }
   function seedCash(req) {
     const context = state(req)

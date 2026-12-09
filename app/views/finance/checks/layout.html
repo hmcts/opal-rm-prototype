@@ -4,6 +4,7 @@
 {% block content %}
   {% if errorSummary.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: errorSummary}) }}{% endif %}
   {% if flash %}{{ mojAlert({variant: flash.variant, title: flash.text, text: flash.text, dismissible: true}) }}{% endif %}
+  {% if showBusinessUnitCaption %}<span class="govuk-caption-l">{{ financeBusinessUnit }}</span>{% endif %}
   <h1 class="govuk-heading-l">{{ pageName }}</h1>
   {% block financeContent %}{% endblock %}
 {% endblock %}

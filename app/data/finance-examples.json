@@ -3,7 +3,7 @@
     {
       "id": "susp-004",
       "referenceNumber": "234",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "balance": 150,
       "balanceFormatted": "\u00a31.50",
       "transactions": [
@@ -39,7 +39,7 @@
     {
       "id": "susp-005",
       "referenceNumber": "567",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "balance": 3200,
       "balanceFormatted": "\u00a332.00",
       "transactions": [
@@ -74,7 +74,7 @@
     {
       "id": "susp-006",
       "referenceNumber": "890",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "balance": 750,
       "balanceFormatted": "\u00a37.50",
       "transactions": [
@@ -110,7 +110,7 @@
     {
       "id": "susp-007",
       "referenceNumber": "345",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "balance": 220,
       "balanceFormatted": "\u00a32.20",
       "transactions": [
@@ -146,7 +146,7 @@
     {
       "id": "susp-008",
       "referenceNumber": "678",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "balance": 1800,
       "balanceFormatted": "\u00a318.00",
       "transactions": [
@@ -181,7 +181,7 @@
     {
       "id": "susp-009",
       "referenceNumber": "901",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "balance": 950,
       "balanceFormatted": "\u00a39.50",
       "transactions": [
@@ -217,7 +217,7 @@
     {
       "id": "susp-010",
       "referenceNumber": "10112",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "balance": 320,
       "balanceFormatted": "\u00a33.20",
       "transactions": [
@@ -244,7 +244,7 @@
     {
       "id": "susp-011",
       "referenceNumber": "20223",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "balance": 4100,
       "balanceFormatted": "\u00a341.00",
       "transactions": [
@@ -270,7 +270,7 @@
     {
       "id": "susp-012",
       "referenceNumber": "30334",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "balance": 1250,
       "balanceFormatted": "\u00a312.50",
       "transactions": [
@@ -297,7 +297,7 @@
     {
       "id": "susp-013",
       "referenceNumber": "1234",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "balance": 80,
       "balanceFormatted": "\u00a30.80",
       "transactions": [
@@ -332,7 +332,7 @@
     {
       "id": "susp-014",
       "referenceNumber": "456",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "balance": 2500,
       "balanceFormatted": "\u00a325.00",
       "transactions": [
@@ -367,7 +367,7 @@
     {
       "id": "susp-015",
       "referenceNumber": "789",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "balance": 500,
       "balanceFormatted": "\u00a35.00",
       "transactions": [
@@ -408,7 +408,7 @@
       "accountName": "Mr Terrence JOHNSON",
       "accountType": "Maintenance account",
       "pcr": "PCR0012345",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "dateWritten": "01 August 2025",
       "dateWrittenShort": "01 Aug 2025",
       "amount": "\u00a310.00",
@@ -423,7 +423,7 @@
       "accountName": "Ms Eleanor CASEY",
       "accountType": "Maintenance account",
       "pcr": "PCR0056789",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "dateWritten": "15 March 2025",
       "dateWrittenShort": "15 Mar 2025",
       "amount": "\u00a375.50",
@@ -438,7 +438,7 @@
       "bankAccountId": "90233765-123456",
       "bankAccountNumber": "90233765",
       "sortCode": "123456",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "payments": [
         {
           "transactionNumber": "1388875",
@@ -455,7 +455,7 @@
       "bankAccountId": "27614589-654321",
       "bankAccountNumber": "27614589",
       "sortCode": "654321",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "payments": [
         {
           "transactionNumber": "2045981",
@@ -492,7 +492,7 @@
       "accountId": "17175995W",
       "accountName": "Mr Cristian GELDENHUIS",
       "accountType": "Minor creditor",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "awarded": "\u00a3250.00",
       "paidOut": "\u00a3247.50",
       "awaitingPayment": "\u00a32.50",
@@ -511,7 +511,7 @@
       "accountId": "28004471P",
       "accountName": "Mr John SMITH",
       "accountType": "Minor creditor",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "awarded": "\u00a345.00",
       "paidOut": "\u00a30.00",
       "awaitingPayment": "\u00a345.00",
@@ -530,7 +530,7 @@
       "accountId": "28004481E",
       "accountName": "Mrs Sarah SMITH",
       "accountType": "Minor creditor",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "awarded": "\u00a3120.00",
       "paidOut": "\u00a30.00",
       "awaitingPayment": "\u00a3120.00",
@@ -549,7 +549,7 @@
       "accountId": "28004481Y",
       "accountName": "Mr Trevor CANDY",
       "accountType": "Minor creditor",
-      "businessUnit": "RM",
+      "businessUnit": "Bury St Edmunds",
       "awarded": "\u00a378.50",
       "paidOut": "\u00a30.00",
       "awaitingPayment": "\u00a378.50",

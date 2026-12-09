@@ -26,7 +26,8 @@
     {{ mojAlert({ variant: flash.variant, dismissible: true, html: flashHtml }) }}
   {% endif %}
   {% if allocationError and not flash %}{{ mojAlert({ variant: "error", text: allocationError }) }}{% endif %}
-  {% if caption %}<span class="govuk-caption-l">{{ caption }}</span>{% endif %}
+  {% if restorePaymentBusinessUnit %}<span class="govuk-caption-l">{{ financeBusinessUnit }}{% if caption %} – {{ caption }}{% endif %}</span>
+  {% elif caption %}<span class="govuk-caption-l">{{ caption }}</span>{% endif %}
   <h1 class="govuk-heading-l">{{ heading }}</h1>
   {% block paymentContent %}{% endblock %}
 {% endblock %}

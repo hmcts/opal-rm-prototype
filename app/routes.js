@@ -9,10 +9,12 @@ require('../scripts/prepare-kit-sessions')
 const govukPrototypeKit = require('govuk-prototype-kit')
 const resultDefinitions = require('./data/resulting-result-definitions')
 const sessionDataDefaults = require('./data/session-data-defaults')
+const { BUSINESS_UNIT: financeBusinessUnit } = require('./routes/finance-rm-state')
 const router = govukPrototypeKit.requests.setupRouter()
 
 router.use((req, res, next) => {
   res.locals.primaryNavPath = req.path.replace(/\/+$/, '') || '/'
+  if (req.path === '/finance' || req.path.startsWith('/finance/')) res.locals.financeBusinessUnit = financeBusinessUnit
   res.locals.accountCaptionName = getAccountHeaderName
   const respondentId = req.path.match(/^\/active-case\/(\d+)(?:\/|$)/)?.[1]
   const creditorId = req.path.match(/^\/active-case\/creditor\/(\d+)(?:\/|$)/)?.[1]
@@ -18228,6 +18230,7 @@ function payRender(req, res, template, view = {}) {
     ((unit.pendingFiles || []).includes(file.id) && ['to-process', 'failed-process'].includes(file.status)) ||
     ((unit.processingFiles || []).includes(file.id) && !['allocated', 'ignored'].includes(file.status)))
   return res.render('finance/payments-in/' + template, {
+    restorePaymentBusinessUnit: template !== 'index',
     showNav: !(manualTillJourney || automaticProcessJourney),
     payBase, payManual, payAuto, values: {}, errors: {}, ...view,
     errorSummary: Object.entries(errors).map(([field, error]) => ({ href: '#' + field, text: error.text || error })),
@@ -18908,7 +18911,7 @@ router.get(payManual + '/till/:tillId', payRequireUnit, (req, res) => {
   const page = payPage(till.payments, req, payManual + '/till/' + till.id)
   return payRender(req, res, 'till', { heading: till.number, caption: 'Till', backHref: payManual, editable: false,
     ...page, total: payMoney(paySum(till.payments)), count: till.payments.length,
-    detailsRows: [paySummary('Created by', till.createdBy),
+    detailsRows: [paySummary('Business unit', financeBusinessUnit), paySummary('Created by', till.createdBy),
       paySummary('Date created', payDate(till.createdAt, true)), paySummary('Payments', till.payments.length), paySummary('Total amount', payMoney(paySum(till.payments)))],
     tableCaption: 'Payments in till ' + till.number, tableHead: [{ text: 'Category' }, { text: 'Name' }, { text: 'Amount', format: 'numeric' },
       { text: 'Received from' }, { text: 'Method' }], tableRows: payPaymentRows(page.items, false) })
@@ -19162,7 +19165,7 @@ router.get(payAuto + '/file/:fileId', payRequireUnit, (req, res) => {
   return payRender(req, res, 'file-report', { heading: file.ignored ? file.fileName : file.tillNumber,
     caption: file.ignored ? 'File' : 'Till', ignored: file.ignored, printLabel: 'Export to PDF',
     backHref: payAuto + '?tab=' + (file.ignored ? 'ignored' : 'allocate'),
-    detailsRows: [paySummary('File name', file.fileName), paySummary('Source', file.source)],
+    detailsRows: [paySummary('File name', file.fileName), paySummary('Source', file.source), paySummary('Business unit', financeBusinessUnit)],
     recordRows: [paySummary('Total amount', payMoney(file.amount)), paySummary('Total records', file.records), paySummary('Total errors', file.errorCount)],
     totalHead: [{ text: 'Type' }, { text: 'Number', format: 'numeric' }, { text: 'Value', format: 'numeric' }],
     totalRows: totals.map(([type, count, amount]) => [{ text: type }, { text: String(count), format: 'numeric' }, { text: payMoney(amount), format: 'numeric' }]),

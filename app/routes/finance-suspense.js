@@ -1,6 +1,6 @@
 const express = require(require.resolve('express', { paths: [require.resolve('govuk-prototype-kit')] }))
 const examples = require('../data/finance-examples.json')
-const { state, flash, takeFlash, list, hasInput, date } = require('./finance-rm-state')
+const { BUSINESS_UNIT, state, flash, takeFlash, list, hasInput, date } = require('./finance-rm-state')
 
 const previousExampleReference = '123'
 const suspenseExample = examples.suspenseItems.find(item => item.id === 'susp-013')
@@ -89,7 +89,10 @@ module.exports = function financeSuspense(helpers) {
       context.suspense.push({ referenceNumber: '900', balance: 0, balanceFormatted: '£0.00', transactions: [{ firstPayment: true, date: new Date().toISOString(), dateFormatted: date(new Date()), type: 'UN', typeLabel: 'Unidentified amount', paymentInType: 'Auto', accountNumber: '12345678A', source: 'allpay', amount: 0, amountFormatted: '£0.00' }], notes: [] })
       if (context.longHistory) for (let i = 0; i < 30; i++) context.suspense[0].notes.push({ text: 'Example history note ' + (i + 1), dateAdded: new Date(Date.now() - i * 1000).toISOString(), dateAddedFormatted: date(new Date()), authorName: 'Joe Bloggs' })
     }
-    return context.suspense.filter(item => !context.removedSuspense.includes(item.referenceNumber))
+    return context.suspense.filter(item => !context.removedSuspense.includes(item.referenceNumber)).map(item => {
+      item.businessUnit = BUSINESS_UNIT
+      return item
+    })
   }
   const find = (req, value) => items(req).find(item => item.referenceNumber === normalise(value))
   const amount = item => item.balance + item.transactions.filter(txn => txn.sessionMovement).reduce((total, txn) => total + txn.amount, 0)

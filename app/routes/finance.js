@@ -3,6 +3,7 @@
 const express = require(require.resolve('express', { paths: [require.resolve('govuk-prototype-kit')] }))
 const screens = require('../data/finance-screens.json')
 const examples = require('../data/finance-examples.json')
+const { BUSINESS_UNIT } = require('./finance-rm-state')
 
 module.exports = function financeJourneys(helpers) {
   const router = express.Router()
@@ -21,7 +22,8 @@ module.exports = function financeJourneys(helpers) {
   })
   // Keep the existing session key so in-progress prototype journeys survive this file reorganisation.
   function sourceState(req) {
-    req.session.data.financeUcd = req.session.data.financeUcd || {serviceDomain: 'RM', businessUnit: 'RM'}
+    req.session.data.financeUcd = req.session.data.financeUcd || {serviceDomain: 'RM', businessUnit: BUSINESS_UNIT}
+    req.session.data.financeUcd.businessUnit = BUSINESS_UNIT
     return req.session.data.financeUcd
   }
 
@@ -34,7 +36,7 @@ module.exports = function financeJourneys(helpers) {
     if (!/^\/(suspense|repayment|cancel-cheques|reissue-bacs-payments|daily-checks|month-end|quarter-year-end|reports|reversed-payments)(?:\/|$)/.test(req.path)) return next()
     const state = sourceState(req)
     Object.assign(state, req.query, req.body)
-    state.serviceDomain = 'RM'; state.businessUnit = 'RM'
+    state.serviceDomain = 'RM'; state.businessUnit = BUSINESS_UNIT
     const render = res.render.bind(res)
     const redirect = res.redirect.bind(res)
     res.redirect = (url) => redirect(typeof url === 'string' && /^\/(suspense|repayment|cancel-cheques|reissue-bacs-payments|daily-checks|month-end|quarter-year-end|reports)(?:\/|$|\?)/.test(url) ? '/finance' + url : url)
@@ -189,7 +191,7 @@ router.get('/quarter-year-end/quarter-year-end-report', (req, res) => {
 })
 
 router.post('/quarter-year-end/quarter-year-end-report', (req, res) => {
-  const selectedUnit = 'RM'
+  const selectedUnit = BUSINESS_UNIT
   const selectedType = sourceState(req)['createReportReportType']
 
   if (selectedUnit && selectedType) {
@@ -362,7 +364,7 @@ router.get('/suspense/search', (req, res) => {
   const clearForm = req.query.clear === 'true'
 
   if (clearForm) {
-    sourceState(req).businessUnit = 'RM'
+    sourceState(req).businessUnit = BUSINESS_UNIT
     sourceState(req).suspenseReference = ''
   }
   const itemsByBusinessUnit = {}
@@ -382,7 +384,7 @@ router.get('/suspense/search', (req, res) => {
 })
 router.post('/suspense/search', (req, res) => {
   const referenceNumber = req.body.suspenseReference
-  const businessUnit = 'RM'
+  const businessUnit = BUSINESS_UNIT
   sourceState(req).suspenseReference = referenceNumber || ''
   sourceState(req).businessUnit = businessUnit || ''
   const errors = []
@@ -1123,7 +1125,7 @@ router.get('/reports/create-reversed-payments', (req, res) => {
 })
 
 router.post('/reports/reversed-payments', (req, res) => {
-  const selectedUnit = 'RM'
+  const selectedUnit = BUSINESS_UNIT
 
   if (selectedUnit && selectedUnit !== '') {
     const newReport = {

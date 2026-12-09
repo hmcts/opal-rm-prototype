@@ -23,31 +23,20 @@
     {% endif %}
 
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
+    {% include "finance/_business-unit.html" %}
 
     <form data-finance-form data-module="rm-route-guard" novalidate method="post" action="/finance/suspense/search">
 
-      {% set businessUnitError = false %}
       {% set referenceNumberError = false %}
       {% set referenceNumberErrorText = "" %}
 
       {% if errors %}
       {% for error in errors %}
-      {% if error.href == '#businessUnit' %}
-      {% set businessUnitError = true %}
-      {% endif %}
       {% if error.href == '#suspenseReference' %}
       {% set referenceNumberError = true %}
       {% set referenceNumberErrorText = error.text %}
       {% endif %}
       {% endfor %}
-      {% endif %}
-
-      {% if data['serviceDomain'] == "Fines" %}
-
-      {% else %}
-
-
-
       {% endif %}
 
       {{ govukInput({
