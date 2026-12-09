@@ -4,12 +4,77 @@ const { state, flash, takeFlash, list, hasInput, date } = require('./finance-rm-
 
 const previousExampleReference = '123'
 const suspenseExample = examples.suspenseItems.find(item => item.id === 'susp-013')
+const cheque = 'Pay by cheque'
+const ukBacs = 'Pay by BACS (UK)'
+const nonUkBankTransfer = 'Pay by bank transfer (non-UK)'
+
+function validIban(iban) {
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return false
+  const digits = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, letter => String(letter.charCodeAt(0) - 55))
+  return BigInt(digits) % 97n === 1n
+}
+
+function validateRepaymentBankDetails(body, method, errors) {
+  const nonUk = method === nonUkBankTransfer
+  const accountNameField = nonUk ? '3rdPartNonUkAccountName' : '3rdPartAccountName'
+  const referenceField = nonUk ? '3rdPartNonUkPaymentReference' : '3rdPartPaymentReference'
+  const read = field => typeof body[field] === 'string' ? body[field].trim() : ''
+  const name = read(accountNameField)
+  const reference = read(referenceField)
+  if (!name) errors[accountNameField] = 'Enter name on account'
+  if (!reference) errors[referenceField] = 'Enter a payment reference'
+  else if (reference.length > 18) errors[referenceField] = 'Payment reference must be 18 characters or fewer'
+
+  if (nonUk) {
+    const sortCode = read('3rdPartNonUkSortCode').replace(/\s/g, '')
+    const bicOrSwiftCode = read('3rdPartBicOrSwiftCode').replace(/\s/g, '').toUpperCase()
+    const iban = read('3rdPartIBAN').replace(/\s/g, '').toUpperCase()
+    if (sortCode && !/^\d{1,12}$/.test(sortCode)) errors['3rdPartNonUkSortCode'] = 'Enter a sort or branch code with 12 digits or fewer'
+    if (!bicOrSwiftCode) errors['3rdPartBicOrSwiftCode'] = 'Enter a BIC or SWIFT code'
+    else if (!/^[A-Z0-9]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?$/.test(bicOrSwiftCode)) errors['3rdPartBicOrSwiftCode'] = 'Enter a BIC or SWIFT code in the correct format'
+    if (!iban) errors['3rdPartIBAN'] = 'Enter an IBAN'
+    else if (!validIban(iban)) errors['3rdPartIBAN'] = 'Enter an IBAN in the correct format'
+    return { name, sortCode, bicOrSwiftCode, iban, reference }
+  }
+
+  const sortCode = read('3rdPartSortCode').replace(/[\s-]/g, '')
+  const accountNumber = read('3rdPartAccountNumber').replace(/\s/g, '')
+  if (!read('3rdPartSortCode')) errors['3rdPartSortCode'] = 'Enter a sort code'
+  else if (!/^\d{6}$/.test(sortCode)) errors['3rdPartSortCode'] = 'Enter a 6-digit sort code'
+  if (!accountNumber) errors['3rdPartAccountNumber'] = 'Enter an account number'
+  else if (!/^\d{6,8}$/.test(accountNumber)) errors['3rdPartAccountNumber'] = 'Enter an account number with 6 to 8 digits'
+  return { name, sortCode, accountNumber, reference }
+}
 
 module.exports = function financeSuspense(helpers) {
   const router = express.Router(), base = '/finance/suspense', escape = helpers.escapeHtml
   const actions = ['transfer', 'confirm-transfer', 'repay-respondent', 'confirm-repay-respondent', 'confirm-repay-third-party', 'pay-hmcts', 'reverse', 'add-note']
   const canManage = req => !['none', 'view-only'].includes(state(req).role)
   const normalise = value => String(value || '').trim().replace(/^0+(?=\d)/, '')
+  function repaymentFields(values) {
+    const fields = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, helpers.getSingleValue(value)]))
+    const legacyNonUk = fields.partyPaymentMethod === 'Pay by BACS (Non-UK)'
+
+    for (const suffix of ['AccountName', 'SortCode', 'PaymentReference']) {
+      const ukField = '3rdPart' + suffix
+      const nonUkField = '3rdPartNonUk' + suffix
+      // Older forms submitted the UK and non-UK controls under the same name, in that order.
+      const original = values[ukField]
+      if (Array.isArray(original)) {
+        fields[ukField] = original[0]
+        fields[nonUkField] ??= original[1]
+      } else if (legacyNonUk) {
+        fields[nonUkField] ??= original
+        fields[ukField] = ''
+      }
+      for (const field of [ukField, nonUkField]) {
+        if (typeof fields[field] === 'string' && /^\s*,[\s,]*$/.test(fields[field])) fields[field] = ''
+      }
+    }
+
+    if (legacyNonUk) fields.partyPaymentMethod = nonUkBankTransfer
+    return fields
+  }
   function items(req) {
     const context = state(req)
     if (!context.suspense) {
@@ -59,7 +124,9 @@ module.exports = function financeSuspense(helpers) {
   }
   function redirect(req, res, href) { req.session.save(error => error ? res.status(500).send('The example could not be saved. Try again.') : res.redirect(href)) }
   function render(req, res, template, values = {}, messages = {}) {
-    const item = values.item, action = values.action || template, draft = item ? state(req).drafts[draftKey(item.referenceNumber, action)] || {} : {}
+    const item = values.item, action = values.action || template
+    const savedDraft = item ? state(req).drafts[draftKey(item.referenceNumber, action)] || {} : {}
+    const draft = action === 'confirm-repay-third-party' ? repaymentFields(savedDraft) : savedDraft
     const ref = values.suspenseRef || item?.referenceNumber
     const target = ref ? state(req).targets?.[ref + '/' + action.replace('confirm-', '')] : null
     const account = accountFor(target)
@@ -70,7 +137,12 @@ module.exports = function financeSuspense(helpers) {
     const snapshot = item ? { ...item, balance: amount(item), balanceFormatted: helpers.money(String(amount(item))), firstPaymentTransaction: original ? { ...original, createdFormatted: date(original.date, true) } : null } : null
     const ids = { accountNumber: 'account-number', suspenseNote: 'suspense-note' }
     const message = takeFlash(req)
-    const fieldOrder = ['accountNumber', '3rdPartyType', '3rdPartyTypeIndividualLastName', '3rdPartyTypeIndividualCompanyName', 'partyPaymentMethod', '3rdPartAccountName', '3rdPartSortCode', '3rdPartAccountNumber', '3rdPartPaymentReference', 'amountToTransfer', 'amountToRepay', 'suspenseNote']
+    const fieldOrder = [
+      'accountNumber', '3rdPartyType', '3rdPartyTypeIndividualLastName', '3rdPartyTypeIndividualCompanyName', '3rdPartyCountry', 'partyPaymentMethod',
+      '3rdPartAccountName', '3rdPartSortCode', '3rdPartAccountNumber', '3rdPartPaymentReference',
+      '3rdPartNonUkAccountName', '3rdPartNonUkSortCode', '3rdPartBicOrSwiftCode', '3rdPartIBAN', '3rdPartNonUkPaymentReference',
+      'amountToTransfer', 'amountToRepay', 'suspenseNote'
+    ]
     const orderedErrors = Object.entries(messages).sort((a, b) => fieldOrder.indexOf(a[0]) - fieldOrder.indexOf(b[0]))
     return res.render('finance/suspense/' + template, { sourceErrors: orderedErrors.map(([key, text]) => ({ text, href: '#' + (ids[key] || key) })),
       fieldErrors: Object.fromEntries(Object.entries(messages).map(([key, text]) => [key, { text }])), sourceFlash: message?.text, sourceFlashVariant: message?.variant,
@@ -123,9 +195,13 @@ module.exports = function financeSuspense(helpers) {
     const creditor = state(req).credits.find(credit => credit.reference === req.params.ref)
     if (!creditor) return redirect(req, res, base + '/search')
     const row = (key, value) => ({ key: { text: key }, value: value ? { text: String(value) } : { html: '<span aria-label="No data">—</span>' } })
+    const bank = creditor.bank
+    const bankDetails = bank && (creditor.method === nonUkBankTransfer
+      ? [row('Sort or branch code', bank.sortCode), row('BIC or SWIFT code', bank.bicOrSwiftCode), row('IBAN', bank.iban)]
+      : [row('Sort code', bank.sortCode), row('Account number', bank.accountNumber)])
     return res.render('finance/checks/summary', { pageName: 'Minor creditor ' + creditor.reference, backHref: base + '/item?ref=' + creditor.suspenseRef,
       sourceErrors: [], errorSummary: [], general: [row('Name', creditor.name), row('Address', creditor.address), row('Payment method', creditor.method), row('Amount', helpers.money(String(creditor.amount)))],
-      criteria: creditor.bank ? [row('Name on account', creditor.bank.name), row('Sort code', creditor.bank.sortCode), row('Account number', creditor.bank.accountNumber), row('Payment reference', creditor.bank.reference)] : [] })
+      criteriaHeading: 'Bank details', criteria: bank ? [row('Name on account', bank.name), ...bankDetails, row('Payment reference', bank.reference)] : [] })
   })
   router.get('/suspense/cannot-action', (req, res) => {
     const item = find(req, req.query.ref)
@@ -152,7 +228,8 @@ module.exports = function financeSuspense(helpers) {
   router.post('/suspense/:action(' + actions.join('|') + ')', (req, res) => {
     const item = actionItem(req, res)
     if (!item) return
-    const context = state(req), action = req.params.action, body = req.body, messages = {}
+    const context = state(req), action = req.params.action, messages = {}
+    const body = action === 'confirm-repay-third-party' ? repaymentFields(req.body) : req.body
     context.drafts[draftKey(item.referenceNumber, action)] = body
     if (['transfer', 'repay-respondent'].includes(action)) {
       const entered = String(body.accountNumber || '').trim().toUpperCase(), account = accountFor(entered)
@@ -180,17 +257,15 @@ module.exports = function financeSuspense(helpers) {
     }
     const targetAction = action.replace('confirm-', ''), account = accountFor(context.targets?.[item.referenceNumber + '/' + targetAction])
     if (['confirm-transfer', 'confirm-repay-respondent'].includes(action) && !account) return redirect(req, res, base + '/' + targetAction + '?ref=' + item.referenceNumber)
+    const paymentMethod = body.partyPaymentMethod === 'Pay by BACS' ? ukBacs : body.partyPaymentMethod
+    let bank = null
     if (action === 'confirm-repay-third-party') {
       if (!['Individual', 'Company'].includes(body['3rdPartyType'])) messages['3rdPartyType'] = 'Select creditor type'
       if (body['3rdPartyType'] === 'Individual' && !String(body['3rdPartyTypeIndividualLastName'] || '').trim()) messages['3rdPartyTypeIndividualLastName'] = 'Enter last name'
       if (body['3rdPartyType'] === 'Company' && !String(body['3rdPartyTypeIndividualCompanyName'] || '').trim()) messages['3rdPartyTypeIndividualCompanyName'] = 'Enter company name'
-      if (!['Pay by cheque', 'Pay by BACS'].includes(body.partyPaymentMethod)) messages.partyPaymentMethod = 'Select payment method'
-      if (body.partyPaymentMethod === 'Pay by BACS') {
-        for (const [name, text] of [['3rdPartAccountName', 'Enter name on account'], ['3rdPartSortCode', 'Enter sort code'], ['3rdPartAccountNumber', 'Enter account number'], ['3rdPartPaymentReference', 'Enter a payment reference']]) if (!String(body[name] || '').trim()) messages[name] = text
-        if (body['3rdPartSortCode'] && !/^\d{6}$/.test(String(body['3rdPartSortCode']).replace(/[\s-]/g, ''))) messages['3rdPartSortCode'] = 'Enter a 6-digit sort code'
-        if (body['3rdPartAccountNumber'] && !/^\d{8}$/.test(String(body['3rdPartAccountNumber']).trim())) messages['3rdPartAccountNumber'] = 'Enter an 8-digit account number'
-        if (String(body['3rdPartPaymentReference'] || '').length > 18) messages['3rdPartPaymentReference'] = 'Payment reference must be 18 characters or fewer'
-      }
+      if (body['3rdPartyCountry'] && !helpers.isCountry(body['3rdPartyCountry'])) messages['3rdPartyCountry'] = 'Select a country from the list'
+      if (![cheque, ukBacs, nonUkBankTransfer].includes(paymentMethod)) messages.partyPaymentMethod = 'Select payment method'
+      if (paymentMethod === ukBacs || paymentMethod === nonUkBankTransfer) bank = validateRepaymentBankDetails(body, paymentMethod, messages)
     }
     if (Object.keys(messages).length) return render(req, res, action, { item, action }, messages)
     const now = new Date(), displayDate = date(now), amountInPence = Number(pence)
@@ -207,11 +282,10 @@ module.exports = function financeSuspense(helpers) {
         const country = body['3rdPartyCountry'] ? helpers.getCountryLabel(body['3rdPartyCountry']) : ''
         const address = [1, 2, 3, 4, 5].map(n => body['3rdPartyAddressL' + n]).concat(body['3rdPartyPostCode'], country).filter(Boolean).join(', ')
         const reference = String(25000083 + context.credits.length) + 'L'
-        const bank = body.partyPaymentMethod === 'Pay by BACS' ? { name: body['3rdPartAccountName'], sortCode: body['3rdPartSortCode'], accountNumber: body['3rdPartAccountNumber'], reference: body['3rdPartPaymentReference'] } : null
-        context.credits.push({ reference, suspenseRef: item.referenceNumber, name, address, method: body.partyPaymentMethod, amount: amountInPence, bank })
-        detail = ['Creditor type: ' + body['3rdPartyType'], name, address, body.partyPaymentMethod, bank ? 'Payment reference: ' + bank.reference : ''].filter(Boolean).map(escape).join(' | ') + ' | Minor creditor: <a class="govuk-link" href="' + base + '/creditor/' + reference + '">' + reference + '</a>'
-        if (body.partyPaymentMethod === 'Pay by BACS') context.pending.bacs++
-        else context.chequeQueue.minor++
+        context.credits.push({ reference, suspenseRef: item.referenceNumber, name, address, method: paymentMethod, amount: amountInPence, bank })
+        detail = ['Creditor type: ' + body['3rdPartyType'], name, address, paymentMethod, bank ? 'Payment reference: ' + bank.reference : ''].filter(Boolean).map(escape).join(' | ') + ' | Minor creditor: <a class="govuk-link" href="' + base + '/creditor/' + reference + '">' + reference + '</a>'
+        if (paymentMethod === ukBacs) context.pending.bacs++
+        if (paymentMethod === cheque) context.chequeQueue.minor++
       } else if (action === 'pay-hmcts') { type = 'Transfer to HMCTS/Other'; detail = ''; context.pending.hmcts = true; context.hmctsTransferAmount = (context.hmctsTransferAmount || 0) + amountInPence }
       else { type = 'Reverse'; detail = list(body.dishonouredCheque).includes('Dishonoured cheque') ? 'Dishonoured cheque' : '' }
       item.transactions.unshift({ sessionMovement: true, date: now.toISOString(), dateFormatted: displayDate, authorName: typeof helpers.currentUser === 'string' ? helpers.currentUser : 'Joe Bloggs', type, detail, amount: -amountInPence, amountFormatted: helpers.money(String(amountInPence)) })
