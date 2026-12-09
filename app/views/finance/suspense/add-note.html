@@ -19,7 +19,7 @@
 
     <div>
 
-      <span class="govuk-caption-l">{{ pageCaption }}</span>
+      <span class="govuk-caption-l">{{ financeBusinessUnit }} – {{ pageCaption }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
       {% set createdHtml %}{% if firstPaymentTxn.createdFormatted %}{{ firstPaymentTxn.createdFormatted }}{% else %}<span aria-label="No data">—</span>{% endif %}{% endset %}
