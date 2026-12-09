@@ -204,7 +204,8 @@ module.exports = function financeSuspense(helpers) {
       } else if (action === 'confirm-repay-third-party') {
         type = 'Repaid to third party'
         const name = body['3rdPartyType'] === 'Company' ? body['3rdPartyTypeIndividualCompanyName'] : [body['3rdPartyTypeIndividualTitle'], body['3rdPartyTypeIndividualFirstName'], body['3rdPartyTypeIndividualLastName']].filter(Boolean).join(' ')
-        const address = [1, 2, 3, 4, 5].map(n => body['3rdPartyAddressL' + n]).concat(body['3rdPartyPostCode']).filter(Boolean).join(', ')
+        const country = body['3rdPartyCountry'] ? helpers.getCountryLabel(body['3rdPartyCountry']) : ''
+        const address = [1, 2, 3, 4, 5].map(n => body['3rdPartyAddressL' + n]).concat(body['3rdPartyPostCode'], country).filter(Boolean).join(', ')
         const reference = String(25000083 + context.credits.length) + 'L'
         const bank = body.partyPaymentMethod === 'Pay by BACS' ? { name: body['3rdPartAccountName'], sortCode: body['3rdPartSortCode'], accountNumber: body['3rdPartAccountNumber'], reference: body['3rdPartPaymentReference'] } : null
         context.credits.push({ reference, suspenseRef: item.referenceNumber, name, address, method: body.partyPaymentMethod, amount: amountInPence, bank })
