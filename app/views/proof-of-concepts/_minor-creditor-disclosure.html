@@ -1,0 +1,32 @@
+{% from "govuk/components/details/macro.njk" import govukDetails %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% set summaryHtml %}
+  <span data-details-action>Creditor details</span><span class="govuk-visually-hidden"> for Terrence Lovejoy</span>
+{% endset %}
+
+{% call govukDetails({
+  id: "minor-creditor-details",
+  summaryHtml: summaryHtml,
+  classes: "govuk-!-margin-top-2 govuk-!-margin-bottom-0",
+  attributes: {
+    "data-module": "rm-toggle-details-summary",
+    "data-open-text": "Hide details",
+    "data-closed-text": "Show details"
+  }
+}) %}
+  {# Name this group, not the cell: keep the full summary list in the accessibility tree. #}
+  <div role="group" aria-label="Address and payment details">
+    {{ govukSummaryList({
+      classes: "govuk-summary-list--no-border govuk-!-margin-bottom-0",
+      rows: [
+        { key: { text: "Address" }, value: { html: "28 High Street<br>Twyford<br>Berkshire<br>RG10 5GH" } },
+        { key: { text: "Payment method" }, value: { text: "Pay by BACS" } },
+        { key: { text: "Name on account" }, value: { text: "Terrence Lovejoy" } },
+        { key: { text: "Sort code" }, value: { text: "44-55-99" } },
+        { key: { text: "Account number" }, value: { text: "10020030" } },
+        { key: { text: "Payment reference" }, value: { text: "BFA457982" } }
+      ]
+    }) }}
+  </div>
+{% endcall %}

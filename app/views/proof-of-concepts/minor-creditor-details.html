@@ -1,0 +1,86 @@
+{% extends "layouts/main.html" %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/table/macro.njk" import govukTable %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% block pageTitle %}Offences and impositions – creditor details proof of concept – {{ serviceName }}{% endblock %}
+
+{% block content %}
+  <h1 class="govuk-heading-l">Offences and impositions</h1>
+  {{ govukInsetText({ text: "Draft proof of concept for review. All details shown are fictional example data." }) }}
+
+  <p class="govuk-body">
+    {% if listView %}
+      <a class="govuk-link" href="/proof-of-concepts/minor-creditor-details">View as a table</a>
+    {% else %}
+      <a class="govuk-link" href="/proof-of-concepts/minor-creditor-details?view=list">View as a list</a>
+    {% endif %}
+  </p>
+
+  <h2 class="govuk-heading-m" id="offence-heading">
+    <span class="govuk-caption-m">EF369860</span>
+    Forge insurance document with intent to deceive
+  </h2>
+  <hr class="govuk-section-break govuk-section-break--m govuk-section-break--visible govuk-!-margin-bottom-6">
+
+  {% if listView %}
+    {% for item in impositions %}
+      {% set creditorHtml %}
+        {{ item.creditor }}
+        {% if item.minorCreditor %}{% include "proof-of-concepts/_minor-creditor-disclosure.html" %}{% endif %}
+      {% endset %}
+      {{ govukSummaryList({
+        card: { title: { text: item.name, headingLevel: 3 } },
+        rows: [
+          { key: { text: "Creditor" }, value: { html: creditorHtml } },
+          { key: { text: "Amount imposed" }, value: { text: item.imposed } },
+          { key: { text: "Amount paid" }, value: { text: item.paid } },
+          { key: { text: "Balance remaining" }, value: { text: item.balance } }
+        ]
+      }) }}
+    {% endfor %}
+    {{ govukSummaryList({
+      card: { title: { text: "Totals", headingLevel: 3 } },
+      rows: [
+        { key: { text: "Amount imposed" }, value: { text: totals.imposed } },
+        { key: { text: "Amount paid" }, value: { text: totals.paid } },
+        { key: { text: "Balance remaining" }, value: { text: totals.balance } }
+      ]
+    }) }}
+  {% else %}
+    {% set rows = [] %}
+    {% for item in impositions %}
+      {% set creditorHtml %}
+        {{ item.creditor }}
+        {% if item.minorCreditor %}{% include "proof-of-concepts/_minor-creditor-disclosure.html" %}{% endif %}
+      {% endset %}
+      {% set rows = (rows.push([
+        { text: item.name, classes: "govuk-!-font-weight-regular" },
+        { html: creditorHtml },
+        { text: item.imposed, format: "numeric" },
+        { text: item.paid, format: "numeric" },
+        { text: item.balance, format: "numeric" }
+      ]), rows) %}
+    {% endfor %}
+    {% set rows = (rows.push([
+      { text: "Totals" },
+      { html: '<span role="img" aria-label="No data">—</span>' },
+      { text: totals.imposed, format: "numeric", classes: "govuk-!-font-weight-bold" },
+      { text: totals.paid, format: "numeric", classes: "govuk-!-font-weight-bold" },
+      { text: totals.balance, format: "numeric", classes: "govuk-!-font-weight-bold" }
+    ]), rows) %}
+    {{ govukTable({
+      caption: "Impositions for offence EF369860",
+      captionClasses: "govuk-visually-hidden",
+      firstCellIsHeader: true,
+      head: [
+        { text: "Imposition" },
+        { text: "Creditor", classes: "govuk-!-width-one-half" },
+        { text: "Amount imposed", format: "numeric" },
+        { text: "Amount paid", format: "numeric" },
+        { text: "Balance remaining", format: "numeric" }
+      ],
+      rows: rows
+    }) }}
+  {% endif %}
+{% endblock %}
