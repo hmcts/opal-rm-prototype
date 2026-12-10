@@ -53,25 +53,7 @@ const EMPTY_VALUE_HTML = '<span role="img" aria-label="No data">—</span>'
 
 // Standalone PO-9785 experiment; deliberately separate from live account journeys.
 router.get('/proof-of-concepts/minor-creditor-details', (req, res) => {
-  const impositions = [
-    { name: 'Victim surcharge (FVS)', creditor: 'HM Courts and Tribunals Service (HMCTS)', imposed: 30, paid: 0 },
-    { name: 'Costs (FCOST)', creditor: 'Terrence LOVEJOY', imposed: 100, paid: 0, minorCreditor: true },
-    { name: 'Fine (FO)', creditor: 'HM Courts and Tribunals Service (HMCTS)', imposed: 220, paid: 0 }
-  ]
-  const money = (amount) => amount.toLocaleString('en-GB', { style: 'currency', currency: 'GBP' })
-  const totalImposed = impositions.reduce((total, item) => total + item.imposed, 0)
-  const totalPaid = impositions.reduce((total, item) => total + item.paid, 0)
-
-  return res.render('proof-of-concepts/minor-creditor-details', {
-    listView: req.query.view === 'list',
-    impositions: impositions.map((item) => ({
-      ...item,
-      imposed: money(item.imposed),
-      paid: money(item.paid),
-      balance: money(item.imposed - item.paid)
-    })),
-    totals: { imposed: money(totalImposed), paid: money(totalPaid), balance: money(totalImposed - totalPaid) }
-  })
+  return res.render('proof-of-concepts/minor-creditor-details')
 })
 
 router.get('/prototype-admin/clear-data', (req, res) => {
