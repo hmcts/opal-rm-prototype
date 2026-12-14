@@ -30,12 +30,17 @@ function validateRepaymentBankDetails(body, method, errors) {
     const sortCode = read('3rdPartNonUkSortCode').replace(/\s/g, '')
     const bicOrSwiftCode = read('3rdPartBicOrSwiftCode').replace(/\s/g, '').toUpperCase()
     const iban = read('3rdPartIBAN').replace(/\s/g, '').toUpperCase()
-    if (sortCode && !/^\d{1,12}$/.test(sortCode)) errors['3rdPartNonUkSortCode'] = 'Enter a sort or branch code with 12 digits or fewer'
+    if (sortCode && !/^\d{1,12}$/.test(sortCode)) errors['3rdPartNonUkSortCode'] = 'Enter a branch code or sort code with 12 digits or fewer'
     if (!bicOrSwiftCode) errors['3rdPartBicOrSwiftCode'] = 'Enter a BIC or SWIFT code'
     else if (!/^[A-Z0-9]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?$/.test(bicOrSwiftCode)) errors['3rdPartBicOrSwiftCode'] = 'Enter a BIC or SWIFT code in the correct format'
     if (!iban) errors['3rdPartIBAN'] = 'Enter an IBAN'
     else if (!validIban(iban)) errors['3rdPartIBAN'] = 'Enter an IBAN in the correct format'
-    return { name, sortCode, bicOrSwiftCode, iban, reference }
+    return {
+      name, bicOrSwiftCode, iban, reference,
+      bankName: read('3rdPartNonUkBankName'),
+      sortCode,
+      accountNumber: read('3rdPartNonUkAccountNumber')
+    }
   }
 
   const sortCode = read('3rdPartSortCode').replace(/[\s-]/g, '')
@@ -73,7 +78,8 @@ module.exports = function financeSuspense(helpers) {
       }
     }
 
-    if (legacyNonUk) fields.partyPaymentMethod = nonUkBankTransfer
+    if (legacyNonUk || fields.partyPaymentMethod === 'Non-UK bank account') fields.partyPaymentMethod = nonUkBankTransfer
+    if (['Pay by BACS', 'UK bank account'].includes(fields.partyPaymentMethod)) fields.partyPaymentMethod = ukBacs
     return fields
   }
   function items(req) {
@@ -151,7 +157,7 @@ module.exports = function financeSuspense(helpers) {
     const fieldOrder = [
       'accountNumber', '3rdPartyType', '3rdPartyTypeIndividualLastName', '3rdPartyTypeIndividualCompanyName', '3rdPartyCountry', 'partyPaymentMethod',
       '3rdPartAccountName', '3rdPartSortCode', '3rdPartAccountNumber', '3rdPartPaymentReference',
-      '3rdPartNonUkAccountName', '3rdPartNonUkSortCode', '3rdPartBicOrSwiftCode', '3rdPartIBAN', '3rdPartNonUkPaymentReference',
+      '3rdPartNonUkAccountName', '3rdPartBicOrSwiftCode', '3rdPartIBAN', '3rdPartNonUkPaymentReference', '3rdPartNonUkSortCode',
       'amountToTransfer', 'amountToRepay', 'suspenseNote'
     ]
     const orderedErrors = Object.entries(messages).sort((a, b) => fieldOrder.indexOf(a[0]) - fieldOrder.indexOf(b[0]))
@@ -208,11 +214,14 @@ module.exports = function financeSuspense(helpers) {
     const row = (key, value) => ({ key: { text: key }, value: value ? { text: String(value) } : { html: '<span aria-label="No data">—</span>' } })
     const bank = creditor.bank
     const bankDetails = bank && (creditor.method === nonUkBankTransfer
-      ? [row('Sort or branch code', bank.sortCode), row('BIC or SWIFT code', bank.bicOrSwiftCode), row('IBAN', bank.iban)]
-      : [row('Sort code', bank.sortCode), row('Account number', bank.accountNumber)])
+      ? [row('BIC or SWIFT code', bank.bicOrSwiftCode), row('IBAN', bank.iban), row('Payment reference', bank.reference),
+          ...[['Bank name', bank.bankName], ['Branch code or sort code', bank.sortCode], ['Account number', bank.accountNumber]]
+            .filter(([, value]) => value)
+            .map(([key, value]) => row(key, value))]
+      : [row('Sort code', bank.sortCode), row('Account number', bank.accountNumber), row('Payment reference', bank.reference)])
     return res.render('finance/checks/summary', { pageName: 'Minor creditor ' + creditor.reference, backHref: base + '/item?ref=' + creditor.suspenseRef,
       sourceErrors: [], errorSummary: [], general: [row('Name', creditor.name), row('Address', creditor.address), row('Payment method', creditor.method), row('Amount', helpers.money(String(creditor.amount)))],
-      criteriaHeading: 'Bank details', criteria: bank ? [row('Name on account', bank.name), ...bankDetails, row('Payment reference', bank.reference)] : [] })
+      criteriaHeading: 'Bank details', criteria: bank ? [row('Name on account', bank.name), ...bankDetails] : [] })
   })
   router.get('/suspense/cannot-action', (req, res) => {
     const item = find(req, req.query.ref)
@@ -268,7 +277,7 @@ module.exports = function financeSuspense(helpers) {
     }
     const targetAction = action.replace('confirm-', ''), account = accountFor(context.targets?.[item.referenceNumber + '/' + targetAction])
     if (['confirm-transfer', 'confirm-repay-respondent'].includes(action) && !account) return redirect(req, res, base + '/' + targetAction + '?ref=' + item.referenceNumber)
-    const paymentMethod = body.partyPaymentMethod === 'Pay by BACS' ? ukBacs : body.partyPaymentMethod
+    const paymentMethod = body.partyPaymentMethod
     let bank = null
     if (action === 'confirm-repay-third-party') {
       if (!['Individual', 'Company'].includes(body['3rdPartyType'])) messages['3rdPartyType'] = 'Select creditor type'
