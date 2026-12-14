@@ -1,0 +1,10 @@
+{% if sourceErrors.length %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {{ govukErrorSummary({
+        titleText: "There is a problem",
+        errorList: sourceErrors
+      }) }}
+    </div>
+  </div>
+{% endif %}

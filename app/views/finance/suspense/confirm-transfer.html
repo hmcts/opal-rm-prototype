@@ -7,7 +7,7 @@
 {% endblock %}
 
 {% block content %}
-{% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
+{% include "finance/suspense/_error-summary.html" %}
 {% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
 
 <div class="govuk-grid-row">
@@ -64,8 +64,9 @@
         name: "suspenseNote",
         id: "suspense-note",
         maxlength: 1000,
+        attributes: { required: true },
         label: {
-          text: "Enter suspense note (optional)",
+          text: "Enter suspense note",
           classes: "govuk-label--m",
           isPageHeading: false
         }

@@ -7,7 +7,7 @@
 {% endblock %}
 
 {% block content %}
-{% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
+{% include "finance/suspense/_error-summary.html" %}
 {% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
 
 
@@ -67,7 +67,7 @@
         fieldset: {
           legend: {
             text: "Select creditor type",
-            classes: "govuk-fieldset__legend--s"
+            classes: "govuk-fieldset__legend--m"
           }
         },
         items: [
@@ -93,7 +93,7 @@
       {% call govukFieldset({
         legend: {
           text: "Address",
-          classes: "govuk-fieldset__legend--s"
+          classes: "govuk-fieldset__legend--m"
         }
       }) %}
 
@@ -162,18 +162,20 @@
 
       {% endcall %}
 
+
+      <!-- UK bank account details -->
       {% set ukBankDetails %}
         {{ govukInput({
           name: "3rdPartAccountName",
-          label: { text: "Name on account", classes: "govuk-label--s" },
+          label: { text: "Name on account" },
           classes: "govuk-input--width-20",
           value: data["3rdPartAccountName"],
           errorMessage: fieldErrors["3rdPartAccountName"]
         }) }}
         {{ govukInput({
           name: "3rdPartSortCode",
-          label: { text: "Sort code", classes: "govuk-label--s" },
-          hint: { text: "Enter 6 digits, for example 12-34-56" },
+          label: { text: "Sort code" },
+          hint: { text: "Must be 6 digits long" },
           classes: "govuk-input--width-5",
           inputmode: "numeric",
           value: data["3rdPartSortCode"],
@@ -181,8 +183,8 @@
         }) }}
         {{ govukInput({
           name: "3rdPartAccountNumber",
-          label: { text: "Account number", classes: "govuk-label--s" },
-          hint: { text: "Enter 6 to 8 digits" },
+          label: { text: "Account number" },
+          hint: { text: "Must be between 6 and 8 digits long" },
           classes: "govuk-input--width-10",
           inputmode: "numeric",
           value: data["3rdPartAccountNumber"],
@@ -190,35 +192,26 @@
         }) }}
         {{ govukInput({
           name: "3rdPartPaymentReference",
-          label: { text: "Payment reference", classes: "govuk-label--s" },
-          hint: { text: "Enter up to 18 characters" },
+          label: { text: "Payment reference" },
           classes: "govuk-input--width-20",
           value: data["3rdPartPaymentReference"],
           errorMessage: fieldErrors["3rdPartPaymentReference"]
         }) }}
       {% endset %}
 
+
+      <!-- Non UK bank details -->
       {% set nonUkBankDetails %}
         {{ govukInput({
           name: "3rdPartNonUkAccountName",
-          label: { text: "Name on account", classes: "govuk-label--s" },
+          label: { text: "Name on account" },
           classes: "govuk-input--width-20",
           value: data["3rdPartNonUkAccountName"],
           errorMessage: fieldErrors["3rdPartNonUkAccountName"]
         }) }}
         {{ govukInput({
-          name: "3rdPartNonUkSortCode",
-          label: { text: "Sort or branch code (optional)", classes: "govuk-label--s" },
-          hint: { text: "Enter up to 12 digits" },
-          classes: "govuk-input--width-10",
-          inputmode: "numeric",
-          value: data["3rdPartNonUkSortCode"],
-          errorMessage: fieldErrors["3rdPartNonUkSortCode"]
-        }) }}
-        {{ govukInput({
           name: "3rdPartBicOrSwiftCode",
-          label: { text: "BIC or SWIFT code", classes: "govuk-label--s" },
-          hint: { text: "Enter 8 or 11 characters" },
+          label: { text: "BIC or SWIFT code" },
           classes: "govuk-input--width-10",
           spellcheck: false,
           value: data["3rdPartBicOrSwiftCode"],
@@ -226,20 +219,45 @@
         }) }}
         {{ govukInput({
           name: "3rdPartIBAN",
-          label: { text: "IBAN", classes: "govuk-label--s" },
-          classes: "govuk-input--width-30",
+          label: { text: "IBAN" },
+          classes: "govuk-input--width-20",
           spellcheck: false,
           value: data["3rdPartIBAN"],
           errorMessage: fieldErrors["3rdPartIBAN"]
         }) }}
         {{ govukInput({
           name: "3rdPartNonUkPaymentReference",
-          label: { text: "Payment reference", classes: "govuk-label--s" },
-          hint: { text: "Enter up to 18 characters" },
+          label: { text: "Payment reference" },
           classes: "govuk-input--width-20",
           value: data["3rdPartNonUkPaymentReference"],
           errorMessage: fieldErrors["3rdPartNonUkPaymentReference"]
         }) }}
+
+        {% call govukFieldset({ classes: "govuk-body govuk-!-margin-top-4 ", legend: { text: "Other details if required", classes: "govuk-!-margin-bottom-2" } }) %}
+          <hr class="govuk-section-break govuk-section-break--visible govuk-!-margin-top-0 govuk-!-margin-bottom-4">
+
+          {{ govukInput({
+            name: "3rdPartNonUkBankName",
+            label: { text: "Bank name" },
+            classes: "govuk-input--width-20",
+            value: data["3rdPartNonUkBankName"]
+          }) }}
+          {{ govukInput({
+            name: "3rdPartNonUkSortCode",
+            label: { text: "Branch code or sort code" },
+            classes: "govuk-input--width-20",
+            inputmode: "numeric",
+            value: data["3rdPartNonUkSortCode"],
+            errorMessage: fieldErrors["3rdPartNonUkSortCode"]
+          }) }}
+          {{ govukInput({
+            name: "3rdPartNonUkAccountNumber",
+            label: { text: "Account number" },
+            classes: "govuk-input--width-20",
+            spellcheck: false,
+            value: data["3rdPartNonUkAccountNumber"]
+          }) }}
+        {% endcall %}
       {% endset %}
 
       {{ govukRadios({
@@ -247,32 +265,35 @@
         id: "partyPaymentMethod",
         fieldset: {
           legend: {
-            text: "Payment method",
+            text: "Bank details",
             isPageHeading: false,
-            classes: "govuk-fieldset__legend--s"
+            classes: "govuk-fieldset__legend--m"
           }
         },
         items: [
           {
-            value: "Pay by cheque",
-            text: "Pay by cheque"
-          },
-          {
             value: "Pay by BACS (UK)",
-            text: "Pay by BACS (UK)",
+            text: "UK bank account",
             conditional: {
               html: ukBankDetails
             }
           },
           {
             value: "Pay by bank transfer (non-UK)",
-            text: "Pay by bank transfer (non-UK)",
+            text: "Non-UK bank account",
             conditional: {
               html: nonUkBankDetails
             }
+          },
+          {
+            value: "Pay by cheque",
+            text: "None",
+            hint: {
+              text: "Cheques will be used if no payment details are added"
+            }
           }
         ]
-      , value: "Pay by BACS (UK)" if data["partyPaymentMethod"] === "Pay by BACS" else data["partyPaymentMethod"], errorMessage: fieldErrors["partyPaymentMethod"]}) }}
+      , value: data["partyPaymentMethod"], errorMessage: fieldErrors["partyPaymentMethod"]}) }}
 
       {# Size modifiers: xl, l, m #}
 
@@ -298,13 +319,13 @@
 
       {# Size modifiers: xl, l, m #}
 
-
       {{ govukCharacterCount({
         name: "suspenseNote",
         id: "suspense-note",
         maxlength: 1000,
+        attributes: { required: true },
         label: {
-          text: "Enter suspense note (optional)",
+          text: "Enter suspense note",
           classes: "govuk-label--m",
           isPageHeading: false
         }

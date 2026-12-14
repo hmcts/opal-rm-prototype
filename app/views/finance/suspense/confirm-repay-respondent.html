@@ -8,7 +8,7 @@
 {% endblock %}
 
 {% block content %}
-{% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
+{% include "finance/suspense/_error-summary.html" %}
 {% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
 
 
@@ -23,7 +23,7 @@
     {{ govukSummaryList({rows: respondentRows}) }}
 
     <p class="govuk-body govuk-!-margin-bottom-6">
-      To see history and notes, you can <a href="/active-case/{{ respondentAccount.id }}" target="_blank" rel="noopener noreferrer" class="govuk-link" >view the account in a new tab</a>.
+      To see history and notes, you can <a href="/active-case/{{ respondentAccount.id }}" target="_blank" rel="noopener noreferrer" class="govuk-link govuk-link--no-visited-state">view the account in a new tab</a>.
     </p>
 
     <form data-finance-form data-module="rm-route-guard" data-route-guard-active="{{ 'true' if routeGuardActive else 'false' }}" novalidate method="post" action="/finance/suspense/confirm-repay-respondent">
@@ -57,8 +57,9 @@
         name: "suspenseNote",
         id: "suspense-note",
         maxlength: 1000,
+        attributes: { required: true },
         label: {
-          text: "Enter suspense note (optional)",
+          text: "Enter suspense note",
           classes: "govuk-label--m",
           isPageHeading: false
         }

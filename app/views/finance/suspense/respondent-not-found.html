@@ -1,9 +1,10 @@
 {% extends "finance/layout.html" %}
-{% set pageName = "Account not found" %}
+{% set pageName = "Confirm and repay respondent" %}
 {% block beforeContent %}{% endblock %}
 {% block content %}
 <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
+        <span class="govuk-caption-l">{{ financeBusinessUnit }}</span>
         <h1 class="govuk-heading-l">{{ pageName }}</h1>
         <p class="govuk-body">Account number {{ enteredAccount }} not found.</p>
         <p class="govuk-body"><a class="govuk-link govuk-link--no-visited-state" href="{{ backHref }}">Go back</a></p>

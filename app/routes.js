@@ -19303,14 +19303,40 @@ function fiAccount(number) {
     (/^\d{8}$/.test(input) && account.ref.slice(0, 8) === input))
 }
 
-function fiAccountRows(account, { multilineAddress = false, balanceLabel = 'Balance' } = {}) {
+function fiAccountRows(account, { respondentConfirmation = false } = {}) {
   const addressRow = paySummary('Address', account.restricted ? 'Restricted' : account.address.join(', '))
-  if (multilineAddress && !account.restricted) {
+  if (respondentConfirmation && !account.restricted) {
     const addressHtml = formatLinesHtml(account.address)
     addressRow.value = { html: addressHtml === EMPTY_VALUE_TEXT ? EMPTY_VALUE_HTML : addressHtml }
   }
-  return [paySummary('Respondent account', account.ref), paySummary('Respondent', account.name),
-    addressRow, paySummary(balanceLabel, payMoney(account.balance)), paySummary('Applicant', account.applicantName)]
+  const rows = [
+    paySummary(respondentConfirmation ? 'Account number' : 'Respondent account', account.ref),
+    paySummary('Respondent', account.name),
+    addressRow,
+    paySummary(respondentConfirmation ? 'Account balance' : 'Balance', payMoney(account.balance))
+  ]
+  if (respondentConfirmation) {
+    const activeCase = account.account
+    const orders = getActiveCaseOrders(activeCase)
+    const terms = orders.terms.filter(term => term.status !== 'Closed')
+    const amounts = terms.map(term => {
+      const fields = getResultDefinition(term.code, 'orders')?.responses || []
+      const amountField = fields.find(isOrderTermAmountField)
+      const frequencyField = fields.find(isOrderTermFrequencyField)
+      const amount = amountField
+        ? formatOrderTermAmountWithFrequency(term.responses?.[amountField.id], term.responses?.[frequencyField?.id])
+        : formatCurrency(term.closureAmount)
+      return amount && terms.length > 1 ? `${term.code} – ${amount}` : amount
+    })
+    return rows.concat(
+      paySummary('Enforcement action', activeCase.enforcementAction?.type),
+      buildSummaryHtmlRow('Payment terms', formatLinesHtml(terms.map(getOrderTermSortLabel))),
+      paySummary('Frequency', getFrequencyLabel(orders.details.paymentFrequency)),
+      buildSummaryHtmlRow('Amount', formatLinesHtml(amounts)),
+      buildSummaryHtmlRow('Comments', formatLinesHtml(activeCase.comment?.split('\n') || []))
+    )
+  }
+  return rows.concat(paySummary('Applicant', account.applicantName))
 }
 
 function fiAccountField() {
