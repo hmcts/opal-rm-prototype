@@ -4,6 +4,7 @@ const { BUSINESS_UNIT, state, flash, takeFlash, list, hasInput, date } = require
 
 const previousExampleReference = '123'
 const suspenseExample = examples.suspenseItems.find(item => item.id === 'susp-013')
+const suspenseUser = 'Joe Bloggs'
 const cheque = 'Pay by cheque'
 const ukBacs = 'Pay by BACS (UK)'
 const nonUkBankTransfer = 'Pay by bank transfer (non-UK)'
@@ -87,7 +88,7 @@ module.exports = function financeSuspense(helpers) {
       })
       // Explicit fictional exhausted item for the blocked-action and List and delete examples.
       context.suspense.push({ referenceNumber: '900', balance: 0, balanceFormatted: '£0.00', transactions: [{ firstPayment: true, date: new Date().toISOString(), dateFormatted: date(new Date()), type: 'UN', typeLabel: 'Unidentified amount', paymentInType: 'Auto', accountNumber: '12345678A', source: 'allpay', amount: 0, amountFormatted: '£0.00' }], notes: [] })
-      if (context.longHistory) for (let i = 0; i < 30; i++) context.suspense[0].notes.push({ text: 'Example history note ' + (i + 1), dateAdded: new Date(Date.now() - i * 1000).toISOString(), dateAddedFormatted: date(new Date()), authorName: 'Joe Bloggs' })
+      if (context.longHistory) for (let i = 0; i < 30; i++) context.suspense[0].notes.push({ text: 'Example history note ' + (i + 1), dateAdded: new Date(Date.now() - i * 1000).toISOString(), dateAddedFormatted: date(new Date()), authorName: suspenseUser })
     }
     return context.suspense.filter(item => !context.removedSuspense.includes(item.referenceNumber)).map(item => {
       item.businessUnit = BUSINESS_UNIT
@@ -98,10 +99,19 @@ module.exports = function financeSuspense(helpers) {
   const amount = item => item.balance + item.transactions.filter(txn => txn.sessionMovement).reduce((total, txn) => total + txn.amount, 0)
   const version = item => item.transactions.length + item.notes.length
   const draftKey = (ref, action) => 'suspense/' + ref + '/' + action
-  function migrateExampleReference(context) {
-    const item = context.suspense?.find(item => item.id === suspenseExample.id && item.referenceNumber === previousExampleReference)
+  function migrateExample(context) {
+    const item = context.suspense?.find(item => item.id === suspenseExample.id)
     if (!item) return
 
+    // Refresh the seeded payment while preserving any notes and movements from the session.
+    if (item.balance === 80) {
+      const original = item.transactions.find(transaction => transaction.firstPayment)
+      if (original) Object.assign(original, suspenseExample.transactions[0])
+      item.balance = suspenseExample.balance
+      item.balanceFormatted = suspenseExample.balanceFormatted
+    }
+
+    if (item.referenceNumber !== previousExampleReference) return
     const reference = suspenseExample.referenceNumber
     item.referenceNumber = reference
     context.removedSuspense = context.removedSuspense.map(ref => ref === previousExampleReference ? reference : ref)
@@ -160,7 +170,7 @@ module.exports = function financeSuspense(helpers) {
   router.use('/suspense', (req, res, next) => {
     const context = state(req)
     if (context.role === 'none') return denied(req, res)
-    migrateExampleReference(context)
+    migrateExample(context)
     next()
   })
   router.all(/^\/suspense\/(?:transfer-maintenance-paid-in-advance|advance(?:\/review)?)(?:\.html)?\/?$/, (req, res) => redirect(req, res, '/finance'))
@@ -272,7 +282,7 @@ module.exports = function financeSuspense(helpers) {
     }
     if (Object.keys(messages).length) return render(req, res, action, { item, action }, messages)
     const now = new Date(), displayDate = date(now), amountInPence = Number(pence)
-    if (note) item.notes.unshift({ text: note, authorName: typeof helpers.currentUser === 'string' ? helpers.currentUser : 'Joe Bloggs', dateAdded: now.toISOString(), dateAddedFormatted: displayDate })
+    if (note) item.notes.unshift({ text: note, authorName: suspenseUser, dateAdded: now.toISOString(), dateAddedFormatted: displayDate })
     let message = 'Suspense note added.'
     if (action !== 'add-note') {
       let type, detail
@@ -291,7 +301,7 @@ module.exports = function financeSuspense(helpers) {
         if (paymentMethod === cheque) context.chequeQueue.minor++
       } else if (action === 'pay-hmcts') { type = 'Transfer to HMCTS/Other'; detail = ''; context.pending.hmcts = true; context.hmctsTransferAmount = (context.hmctsTransferAmount || 0) + amountInPence }
       else { type = 'Reverse'; detail = list(body.dishonouredCheque).includes('Dishonoured cheque') ? 'Dishonoured cheque' : '' }
-      item.transactions.unshift({ sessionMovement: true, date: now.toISOString(), dateFormatted: displayDate, authorName: typeof helpers.currentUser === 'string' ? helpers.currentUser : 'Joe Bloggs', type, detail, amount: -amountInPence, amountFormatted: helpers.money(String(amountInPence)) })
+      item.transactions.unshift({ sessionMovement: true, date: now.toISOString(), dateFormatted: displayDate, authorName: suspenseUser, type, detail, amount: -amountInPence, amountFormatted: helpers.money(String(amountInPence)) })
       const verb = { 'confirm-transfer': 'transferred to respondent', 'confirm-repay-respondent': 'repaid to respondent', 'confirm-repay-third-party': 'repaid to third party', 'pay-hmcts': 'transferred to HMCTS/Other', reverse: 'reversed' }[action]
       message = helpers.money(String(amountInPence)) + ' ' + verb + (action === 'reverse' && detail ? ' – dishonoured cheque' : '') + '.'
     }
