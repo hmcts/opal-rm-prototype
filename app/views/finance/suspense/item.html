@@ -196,9 +196,10 @@
 {% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>' }) %}
                 {% set financeCellHtml %}
                   {% if transaction.detail %}
-                    {{ transaction.detail | safe }}
+                    {# Apply the history link style to transaction HTML already saved in the session. #}
+                    {{ transaction.detail | replace('<a class="govuk-link" href=', '<a class="govuk-link govuk-link--no-visited-state" href=') | safe }}
                   {% elif transaction.paymentInType == "Manual adjustment" %}
-                  {{ PartyTerm }}: {% if transaction.accountHref %}<a class="govuk-link" href="{{ transaction.accountHref }}">{{ transaction.accountNumber }}</a>{% else %}{{ transaction.accountNumber }}{% endif %} <span>|</span> {{ transaction.accountName }}
+                  {{ PartyTerm }}: {% if transaction.accountHref %}<a class="govuk-link govuk-link--no-visited-state" href="{{ transaction.accountHref }}">{{ transaction.accountNumber }}</a>{% else %}{{ transaction.accountNumber }}{% endif %} <span>|</span> {{ transaction.accountName }}
                   {% elif transaction.paymentInType == "Manual" %}
                   Manual payment <span>|</span> {{ transaction.paymentMethod }}
                   {% elif transaction.paymentInType == "Auto" %}
