@@ -168,3 +168,7 @@
 .moj-button-menu__wrapper {
   width: 250px;
 }
+
+.moj-primary-navigation:not(nav) {
+  border-bottom: 1px solid #b1b4b6;
+}

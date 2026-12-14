@@ -3,16 +3,11 @@
 {% set pageName = item.referenceNumber %}
 {% set partyTerm = "respondent" if data['serviceDomain'] == "Fines" else "respondent" %}
 {% set PartyTerm = "Respondent" if data['serviceDomain'] == "Fines" else "Respondent" %}
-{% set showNav = false %}
-
-
-
-
+{% set showNav = true %}
 
 {% block beforeContent %}
 
 {% endblock %}
-
 
 
 {% set mainClasses = "govuk-!-padding-top-6" %}
@@ -25,7 +20,6 @@
 
 {% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
 {% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
-
 
 
 {% if showNoteBanner %}
