@@ -16565,6 +16565,17 @@ searchData.push({
   mc: [{ id: 240, ln: 'TURNER', fn: 'Emily', dob: '14 October 2008', payout: '£0.00' }]
 })
 
+// Respondent named in the transfer note for suspense item 456.
+searchData.push({
+  id: 41, caseRef: '41003201A', remoRef: '2025/REMO/41003201', respondentAccountNumber: '12345678A',
+  status: 'Active', bu: 'Bury St Edmunds', arrears: '£25.00', ct: 'REMO In', dolm: '5 December 2025',
+  r: { ln: 'CONWAY–JOHNSON', fn: 'Terrance', ti: 'Mr', dob: '12 May 1980',
+    a1: '10 Test Street', city: 'Bury St Edmunds', cy: 'Suffolk', pc: 'IP33 1AA', restr: false },
+  a: { id: 141, ln: 'JOHNSON', fn: 'Helen', ti: 'Ms', payout: '£0.00',
+    a1: '12 Test Street', city: 'Bury St Edmunds', cy: 'Suffolk', pc: 'IP33 1AB', restr: false },
+  mc: []
+})
+
 // Populate activeCases and minorCreditorAccounts from searchData
 searchData.forEach((d) => {
   const rAddr = makePcAddr(d.r.a1, d.r.city, d.r.cy, d.r.pc)
@@ -16572,10 +16583,11 @@ searchData.forEach((d) => {
   const rName = `${d.r.ti} ${d.r.fn} ${d.r.ln}`
   const aName = `${d.a.ti} ${d.a.fn} ${d.a.ln}`
   const rDob  = d.r.dob.replace(/ \(Age \d+\)/, '')
+  const respondentAccountNumber = d.respondentAccountNumber || accountRef(d.id, 'RP')
 
   if (!activeCases[d.id]) {
     activeCases[d.id] = {
-      accountNumber: accountRef(d.id, 'RP'),
+      accountNumber: respondentAccountNumber,
       caseReference: d.caseRef, respondentName: rName, applicantName: aName,
       caseType: d.ct, remoReference: d.remoRef, businessUnit: d.bu,
       dateOfLastMovement: d.dolm, dateArrearsUpdated: d.dateArrearsUpdated || d.dolm,
@@ -16607,7 +16619,7 @@ searchData.forEach((d) => {
       address: aAddr, mainEmail: d.a.email, otherEmail: null,
       mainTelephone: d.a.tel, otherTelephone: null,
       respondentAccountHref: `/active-case/${d.id}`, respondentName: rName,
-      respondentAccountNumber: accountRef(d.id, 'RP'),
+      respondentAccountNumber,
       restricted: d.a.restr
     }
   }
@@ -16622,12 +16634,22 @@ searchData.forEach((d) => {
         address: mcAddr, mainEmail: null, otherEmail: null,
         mainTelephone: null, otherTelephone: null,
         respondentAccountHref: `/active-case/${d.id}`, respondentName: rName,
-        respondentAccountNumber: accountRef(d.id, 'RP'),
+        respondentAccountNumber,
         restricted: false
       }
     }
   })
 })
+
+const suspenseTransferCase = activeCases[41]
+suspenseTransferCase.orders = {
+  details: { paymentFrequency: 'monthly' },
+  terms: [buildActiveCaseOrderTerm('MAT', {
+    'result-mat-amount': '25.00', 'result-mat-frequency': 'monthly', 'result-mat-arrears': '25.00'
+  }, suspenseTransferCase.applicantName, { dateAdded: '05/12/2025' })],
+  interestAndIndexation: {},
+  managingPayments: {}
+}
 
 const inactiveSampleOrders = getActiveCaseOrders(activeCases[40])
 activeCases[40].automaticallyDeactivated = true
@@ -16877,7 +16899,7 @@ function performSearch(params) {
 
     if (accountNumber) {
       const accountNumbers = [
-        accountRef(c.id, 'RP'),
+        activeCases[c.id].accountNumber,
         accountRef(c.a.id, 'AP'),
         ...c.mc.map((mc) => accountRef(mc.id, 'MC')),
         ...getCaseMajorCreditorAccounts(c.caseRef).map((account) => account.accountNumber)
@@ -16973,9 +16995,11 @@ function getAccountCheckLetter(accountNumber) {
 }
 
 function isValidAccountNumber(accountNumber) {
-  const match = String(accountNumber).match(/^(\d{8})([A-Za-z])$/)
+  const ref = String(accountNumber).toUpperCase()
+  if (searchData.some(record => record.respondentAccountNumber === ref)) return true
+  const match = ref.match(/^(\d{8})([A-Z])$/)
 
-  return Boolean(match && match[2].toUpperCase() === getAccountCheckLetter(match[1]))
+  return Boolean(match && match[2] === getAccountCheckLetter(match[1]))
 }
 
 function mapSearchRows(results) {
@@ -16985,7 +17009,7 @@ function mapSearchRows(results) {
   return results.map((c) => {
     const rLabel = `${c.r.ln}, ${c.r.fn}`
     const aLabel = `${c.a.ln}, ${c.a.fn}`
-    const rRef   = accountRef(c.id, 'RP')
+    const rRef   = activeCases[c.id].accountNumber
     const aRef   = accountRef(c.a.id, 'AP')
     const minorCreditorLinks = c.mc.map((mc) => {
       const mcRef = accountRef(mc.id, 'MC')
