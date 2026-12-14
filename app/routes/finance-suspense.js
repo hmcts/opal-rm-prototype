@@ -265,7 +265,8 @@ module.exports = function financeSuspense(helpers) {
       return redirect(req, res, base + '/item?ref=' + item.referenceNumber)
     }
     const note = String(body.suspenseNote || '').trim()
-    if (['add-note', 'confirm-transfer', 'confirm-repay-respondent', 'pay-hmcts'].includes(action) && !note) messages.suspenseNote = 'Enter suspense note'
+    const requiresNote = ['add-note', 'confirm-transfer', 'confirm-repay-respondent', 'confirm-repay-third-party', 'pay-hmcts'].includes(action)
+    if (requiresNote && !note) messages.suspenseNote = 'Enter suspense note'
     if (note.length > 1000) messages.suspenseNote = 'Suspense note must be 1,000 characters or fewer'
     const full = ['pay-hmcts', 'reverse'].includes(action), amountField = action === 'confirm-transfer' ? 'amountToTransfer' : 'amountToRepay'
     const pence = full ? String(amount(item)) : helpers.parseMoney(String(body[amountField] || ''))
@@ -284,7 +285,7 @@ module.exports = function financeSuspense(helpers) {
       if (body['3rdPartyType'] === 'Individual' && !String(body['3rdPartyTypeIndividualLastName'] || '').trim()) messages['3rdPartyTypeIndividualLastName'] = 'Enter last name'
       if (body['3rdPartyType'] === 'Company' && !String(body['3rdPartyTypeIndividualCompanyName'] || '').trim()) messages['3rdPartyTypeIndividualCompanyName'] = 'Enter company name'
       if (body['3rdPartyCountry'] && !helpers.isCountry(body['3rdPartyCountry'])) messages['3rdPartyCountry'] = 'Select a country from the list'
-      if (![cheque, ukBacs, nonUkBankTransfer].includes(paymentMethod)) messages.partyPaymentMethod = 'Select payment method'
+      if (![cheque, ukBacs, nonUkBankTransfer].includes(paymentMethod)) messages.partyPaymentMethod = 'Select bank account'
       if (paymentMethod === ukBacs || paymentMethod === nonUkBankTransfer) bank = validateRepaymentBankDetails(body, paymentMethod, messages)
     }
     if (Object.keys(messages).length) return render(req, res, action, { item, action }, messages)

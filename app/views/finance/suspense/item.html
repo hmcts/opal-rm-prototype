@@ -154,28 +154,31 @@
     {% if item.transactions and item.transactions.length > 0 %}
 
         {% set financeHead1 = [] %}
+        {% set historyCellSpacing = "govuk-!-padding-right-1" %}
+        {% set historyHeadingClasses = "govuk-!-font-size-19 " + historyCellSpacing %}
 
 
               {% set financeCellHtml %}Date{% endset %}
-{% set ignored = financeHead1.push({ html: financeCellHtml, classes: "govuk-!-font-size-19", attributes: { "aria-sort": "descending" } }) %}
+{% set ignored = financeHead1.push({ html: financeCellHtml, classes: historyHeadingClasses, attributes: { "aria-sort": "descending" } }) %}
               {% set financeCellHtml %}User{% endset %}
-{% set ignored = financeHead1.push({ html: financeCellHtml, classes: "govuk-!-font-size-19", attributes: { "aria-sort": "none" } }) %}
+{% set ignored = financeHead1.push({ html: financeCellHtml, classes: historyHeadingClasses, attributes: { "aria-sort": "none" } }) %}
               {% set financeCellHtml %}Type{% endset %}
-{% set ignored = financeHead1.push({ html: financeCellHtml, classes: "govuk-!-font-size-19", attributes: { "aria-sort": "none" } }) %}
+{% set ignored = financeHead1.push({ html: financeCellHtml, classes: historyHeadingClasses, attributes: { "aria-sort": "none" } }) %}
               {% set financeCellHtml %}Details{% endset %}
-{% set ignored = financeHead1.push({ html: financeCellHtml, classes: "govuk-!-font-size-19", attributes: { "aria-sort": "none" } }) %}
+{% set ignored = financeHead1.push({ html: financeCellHtml, classes: historyHeadingClasses + " govuk-!-width-one-half", attributes: { "aria-sort": "none" } }) %}
               {% set financeCellHtml %}Amount{% endset %}
 {% set ignored = financeHead1.push({ html: financeCellHtml, classes: "govuk-!-font-size-19", format: "numeric", attributes: { "aria-sort": "none" } }) %}
 
 
 {% set financeRows1 = [] %}
 {% set emptyHistoryCell = '<span class="govuk-visually-hidden">No data</span>' %}
+{% set historySeparator = ' <span class="moj-table-item-separator govuk-!-font-size-16 govuk-!-margin-left-1 govuk-!-margin-right-1" aria-hidden="true">|</span> ' %}
 
             {% for transaction in history %}
               {% set financeRow1 = [] %}
 
                 {% set financeCellHtml %}{{ transaction.dateFormatted }}{% endset %}
-{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or emptyHistoryCell, attributes: {"data-sort-value": transaction.date} }) %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or emptyHistoryCell, classes: historyCellSpacing, attributes: {"data-sort-value": transaction.date} }) %}
                 {% set financeCellHtml %}
                   {% if transaction.authorName %}
                     {{ transaction.authorName }}
@@ -184,7 +187,7 @@
                   {% else %}
                     Joe Bloggs
                   {% endif %}{% endset %}
-{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or emptyHistoryCell }) %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or emptyHistoryCell, classes: historyCellSpacing }) %}
                 {% set financeCellHtml %}
                   {% if transaction.typeLabel %}
                     {{ transaction.typeLabel }} ({{ transaction.type }})
@@ -194,20 +197,22 @@
                     {{ transaction.type }}
                   {% endif %}
                 {% endset %}
-{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or emptyHistoryCell }) %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or emptyHistoryCell, classes: historyCellSpacing }) %}
                 {% set financeCellHtml %}
-                  {% if transaction.detail and (transaction.isNote or transaction.detail not in ["–", "—"]) %}
-                    {# Apply the history link style to transaction HTML already saved in the session. #}
-                    {{ transaction.detail | replace('<a class="govuk-link" href=', '<a class="govuk-link govuk-link--no-visited-state" href=') | safe }}
+                  {% if transaction.isNote %}
+                    {{ transaction.detail | safe }}
+                  {% elif transaction.detail and transaction.detail not in ["–", "—"] %}
+                    {# Style structured details, including transaction HTML already saved in the session. #}
+                    {{ transaction.detail | replace('<a class="govuk-link" href=', '<a class="govuk-link govuk-link--no-visited-state" href=') | replace(' | ', historySeparator) | safe }}
                   {% elif transaction.paymentInType == "Manual adjustment" %}
-                  {{ PartyTerm }}: {% if transaction.accountHref %}<a class="govuk-link govuk-link--no-visited-state" href="{{ transaction.accountHref }}">{{ transaction.accountNumber }}</a>{% else %}{{ transaction.accountNumber }}{% endif %} <span>|</span> {{ transaction.accountName }}
+                  {{ PartyTerm }}: {% if transaction.accountHref %}<a class="govuk-link govuk-link--no-visited-state" href="{{ transaction.accountHref }}">{{ transaction.accountNumber }}</a>{% else %}{{ transaction.accountNumber }}{% endif %}{{ historySeparator | safe }}{{ transaction.accountName }}
                   {% elif transaction.paymentInType == "Manual" %}
-                  Manual payment <span>|</span> {{ transaction.paymentMethod }}
+                  Manual payment{{ historySeparator | safe }}{{ transaction.paymentMethod }}
                   {% elif transaction.paymentInType == "Auto" %}
-                   Auto payment <span>|</span> Ref: {{ transaction.accountNumber }} <span>|</span> Source: {{ transaction.source }}
+                  Auto payment{{ historySeparator | safe }}Ref: {{ transaction.accountNumber }}{{ historySeparator | safe }}Source: {{ transaction.source }}
                   {% endif %}
                 {% endset %}
-{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or emptyHistoryCell }) %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or emptyHistoryCell, classes: historyCellSpacing }) %}
                 {% set financeCellHtml %}
                   {% if transaction.amountFormatted %}
                     {{ transaction.amountFormatted }}
