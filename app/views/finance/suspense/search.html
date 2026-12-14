@@ -2,8 +2,6 @@
 
 {% set pageName = "Search for suspense item" %}
 
-
-
 {% block beforeContent %}
 {% endblock %}
 
@@ -11,8 +9,8 @@
 {% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
 {% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
 
-
 <div class="govuk-grid-row">
+
   <div class="govuk-grid-column-two-thirds">
 
     {% if errors %}
@@ -63,6 +61,7 @@
     </form>
 
   </div>
+
 </div>
 
 {% if sourcePagination %}{{ mojPagination(sourcePagination) }}{% endif %}

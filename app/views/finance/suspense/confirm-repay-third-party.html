@@ -1,9 +1,6 @@
 {% extends "finance/layout" %}
 
 {% set pageName = "Add details and repay third party" %}
-{% set pageCaption = "Manage suspense" %}
-
-
 
 {% block beforeContent %}
 
@@ -18,7 +15,7 @@
   <div class="govuk-grid-column-two-thirds">
 
 
-    <span class="govuk-caption-l">{{ financeBusinessUnit }} – {{ pageCaption }}</span>
+    <span class="govuk-caption-l">{{ financeBusinessUnit }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
     <form data-finance-form data-module="rm-route-guard" data-route-guard-active="{{ 'true' if routeGuardActive else 'false' }}" novalidate method="post" action="/finance/suspense/confirm-repay-third-party">

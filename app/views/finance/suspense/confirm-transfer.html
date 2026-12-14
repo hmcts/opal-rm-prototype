@@ -1,9 +1,6 @@
 {% extends "finance/layout" %}
 
 {% set pageName = "Confirm and transfer" %}
-{% set pageCaption = "Manage suspense" %}
-
-
 
 {% block beforeContent %}
 {% if backHref %}{{ govukBackLink({text: "Back", href: backHref}) }}{% endif %}
@@ -13,12 +10,11 @@
 {% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
 {% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
 
-
 <div class="govuk-grid-row">
   <div class="govuk-grid-column-two-thirds">
 
 
-    <span class="govuk-caption-l">{{ financeBusinessUnit }} – {{ pageCaption }}</span>
+    <span class="govuk-caption-l">{{ financeBusinessUnit }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
     {% if (data['warning'] == "true") %}
@@ -37,13 +33,10 @@
       To see history and notes, you can <a href="/active-case/{{ respondentAccount.id }}" target="_blank" rel="noopener noreferrer" class="govuk-link govuk-link--no-visited-state" >view the account in a new tab</a>.
     </p>
 
-
-
     <form data-finance-form data-module="rm-route-guard" data-route-guard-active="{{ 'true' if routeGuardActive else 'false' }}" novalidate method="post" action="/finance/suspense/confirm-transfer">
 
       <input type="hidden" name="suspenseRef" value="{{ suspenseRef }}">
       <input type="hidden" name="suspenseVersion" value="{{ suspenseVersion }}">
-
 
       <h2 class="govuk-heading-m">Transfer</h2>
 
@@ -67,7 +60,6 @@
 
       {# Size modifiers: xl, l, m #}
 
-
       {{ govukCharacterCount({
         name: "suspenseNote",
         id: "suspense-note",
@@ -79,7 +71,6 @@
         }
       , value: data["suspenseNote"], errorMessage: fieldErrors["suspenseNote"]}) }}
 
-
       <div class="govuk-button-group">
         {{ govukButton({
           text: "Confirm and transfer"
@@ -87,7 +78,6 @@
 
         <p class="govuk-body"><a class="govuk-link govuk-link--no-visited-state" href="/finance/suspense/item?ref={{ suspenseRef }}">Cancel</a></p>
       </div>
-
 
     </form>
 

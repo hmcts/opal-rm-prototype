@@ -2,9 +2,6 @@
 
 {% set partyTerm = "respondent" if data['serviceDomain'] == "Fines" else "respondent" %}
 {% set pageName = "Repay " + partyTerm %}
-{% set pageCaption = "Manage suspense" %}
-
-
 
 {% block beforeContent %}
 
@@ -14,19 +11,16 @@
 {% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
 {% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
 
-
 <div class="govuk-grid-row">
   <div class="govuk-grid-column-two-thirds">
 
-
-    <span class="govuk-caption-l">{{ financeBusinessUnit }} – {{ pageCaption }}</span>
+    <span class="govuk-caption-l">{{ financeBusinessUnit }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
     <form data-finance-form data-module="rm-route-guard" data-route-guard-active="{{ 'true' if routeGuardActive else 'false' }}" novalidate method="post" action="/finance/suspense/repay-respondent">
 
       <input type="hidden" name="suspenseRef" value="{{ suspenseRef }}">
       <input type="hidden" name="suspenseVersion" value="{{ suspenseVersion }}">
-
 
         {{ govukInput({
           label: {
@@ -40,7 +34,6 @@
           id: "account-number",
           name: "accountNumber"
         , value: data["accountNumber"], errorMessage: fieldErrors["accountNumber"]}) }}
-
 
       <div class="govuk-button-group">
         {{ govukButton({
