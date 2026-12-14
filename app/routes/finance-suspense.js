@@ -265,8 +265,7 @@ module.exports = function financeSuspense(helpers) {
       return redirect(req, res, base + '/item?ref=' + item.referenceNumber)
     }
     const note = String(body.suspenseNote || '').trim()
-    const requiresNote = ['add-note', 'confirm-transfer', 'confirm-repay-respondent', 'confirm-repay-third-party', 'pay-hmcts'].includes(action)
-    if (requiresNote && !note) messages.suspenseNote = 'Enter suspense note'
+    if (!note) messages.suspenseNote = 'Enter suspense note'
     if (note.length > 1000) messages.suspenseNote = 'Suspense note must be 1,000 characters or fewer'
     const full = ['pay-hmcts', 'reverse'].includes(action), amountField = action === 'confirm-transfer' ? 'amountToTransfer' : 'amountToRepay'
     const pence = full ? String(amount(item)) : helpers.parseMoney(String(body[amountField] || ''))
