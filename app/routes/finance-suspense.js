@@ -4,6 +4,8 @@ const { BUSINESS_UNIT, state, flash, takeFlash, list, hasInput, date } = require
 
 const previousExampleReference = '123'
 const suspenseExample = examples.suspenseItems.find(item => item.id === 'susp-013')
+const cashExample = examples.suspenseItems.find(item => item.id === 'susp-016')
+const maintenanceOverpaymentExample = examples.suspenseItems.find(item => item.id === 'susp-015')
 const suspenseUser = 'Joe Bloggs'
 const cheque = 'Pay by cheque'
 const ukBacs = 'Pay by BACS (UK)'
@@ -87,6 +89,8 @@ module.exports = function financeSuspense(helpers) {
     if (!context.suspense) {
       const legacy = req.session.data.financeUcd || {}
       context.suspense = structuredClone(examples.suspenseItems).map(item => {
+        // Earlier activity for reference 123 was carried forward to item 1234.
+        if (item.id === cashExample.id) return item
         const legacyReference = item.id === suspenseExample.id ? previousExampleReference : item.referenceNumber
         return { ...item,
           transactions: [...(legacy.suspenseTransactions?.[legacyReference] || []).map(txn => ({ ...txn, sessionMovement: true })), ...item.transactions],
@@ -106,6 +110,17 @@ module.exports = function financeSuspense(helpers) {
   const version = item => item.transactions.length + item.notes.length
   const draftKey = (ref, action) => 'suspense/' + ref + '/' + action
   function migrateExample(context) {
+    if (!context.suspense) return
+
+    if (!context.suspense.some(item => item.id === cashExample.id)) {
+      context.suspense.push(structuredClone(cashExample))
+    }
+    const overpayment = context.suspense.find(item => item.id === maintenanceOverpaymentExample.id)
+    const overpaymentReceipt = overpayment?.transactions.find(transaction => transaction.firstPayment)
+    if (overpaymentReceipt?.type === 'OF') {
+      Object.assign(overpaymentReceipt, maintenanceOverpaymentExample.transactions[0])
+    }
+
     const item = context.suspense?.find(item => item.id === suspenseExample.id)
     if (!item) return
 
