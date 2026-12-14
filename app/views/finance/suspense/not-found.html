@@ -1,7 +1,7 @@
 {% extends "finance/layout" %}
 
 {% set pageName = "Suspense item not found" %}
-{% set showNav = false %}
+{% set showNav = true %}
 
 {% block beforeContent %}
 
@@ -15,7 +15,7 @@
 
 {% block content %}
 
-{% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
+{% include "finance/suspense/_error-summary.html" %}
 {% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
 
 <div class="govuk-grid-row">
@@ -32,7 +32,6 @@
       <li>the reference number was entered incorrectly</li>
       <li>the suspense item does not exist{% if false %}{% endif %}</li>
     </ul>
-    <p class="govuk-body"><a class="govuk-link govuk-link--no-visited-state" href="/finance/suspense/search">Go back</a></p>
 
   </div>
 </div>
