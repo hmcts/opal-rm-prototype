@@ -143,7 +143,7 @@ module.exports = function financeSuspense(helpers) {
     const ref = values.suspenseRef || item?.referenceNumber
     const target = ref ? state(req).targets?.[ref + '/' + action.replace('confirm-', '')] : null
     const account = accountFor(target)
-    const accountRowOptions = { transferConfirmation: template === 'confirm-transfer' }
+    const accountRowOptions = { respondentConfirmation: ['confirm-transfer', 'confirm-repay-respondent'].includes(template) }
     const original = item?.transactions.find(txn => txn.firstPayment)
     const snapshot = item ? { ...item, balance: amount(item), balanceFormatted: helpers.money(String(amount(item))), firstPaymentTransaction: original ? { ...original, createdFormatted: date(original.date, true) } : null } : null
     const ids = { accountNumber: 'account-number', suspenseNote: 'suspense-note' }
@@ -256,7 +256,7 @@ module.exports = function financeSuspense(helpers) {
       return redirect(req, res, base + '/item?ref=' + item.referenceNumber)
     }
     const note = String(body.suspenseNote || '').trim()
-    if (['add-note', 'confirm-transfer'].includes(action) && !note) messages.suspenseNote = 'Enter suspense note'
+    if (['add-note', 'confirm-transfer', 'confirm-repay-respondent', 'pay-hmcts'].includes(action) && !note) messages.suspenseNote = 'Enter suspense note'
     if (note.length > 1000) messages.suspenseNote = 'Suspense note must be 1,000 characters or fewer'
     const full = ['pay-hmcts', 'reverse'].includes(action), amountField = action === 'confirm-transfer' ? 'amountToTransfer' : 'amountToRepay'
     const pence = full ? String(amount(item)) : helpers.parseMoney(String(body[amountField] || ''))

@@ -19303,26 +19303,37 @@ function fiAccount(number) {
     (/^\d{8}$/.test(input) && account.ref.slice(0, 8) === input))
 }
 
-function fiAccountRows(account, { transferConfirmation = false } = {}) {
+function fiAccountRows(account, { respondentConfirmation = false } = {}) {
   const addressRow = paySummary('Address', account.restricted ? 'Restricted' : account.address.join(', '))
-  if (transferConfirmation && !account.restricted) {
+  if (respondentConfirmation && !account.restricted) {
     const addressHtml = formatLinesHtml(account.address)
     addressRow.value = { html: addressHtml === EMPTY_VALUE_TEXT ? EMPTY_VALUE_HTML : addressHtml }
   }
   const rows = [
-    paySummary(transferConfirmation ? 'Account number' : 'Respondent account', account.ref),
+    paySummary(respondentConfirmation ? 'Account number' : 'Respondent account', account.ref),
     paySummary('Respondent', account.name),
     addressRow,
-    paySummary(transferConfirmation ? 'Account balance' : 'Balance', payMoney(account.balance))
+    paySummary(respondentConfirmation ? 'Account balance' : 'Balance', payMoney(account.balance))
   ]
-  if (transferConfirmation) {
-    // Illustrative values for the Suspense transfer confirmation.
+  if (respondentConfirmation) {
+    const activeCase = account.account
+    const orders = getActiveCaseOrders(activeCase)
+    const terms = orders.terms.filter(term => term.status !== 'Closed')
+    const amounts = terms.map(term => {
+      const fields = getResultDefinition(term.code, 'orders')?.responses || []
+      const amountField = fields.find(isOrderTermAmountField)
+      const frequencyField = fields.find(isOrderTermFrequencyField)
+      const amount = amountField
+        ? formatOrderTermAmountWithFrequency(term.responses?.[amountField.id], term.responses?.[frequencyField?.id])
+        : formatCurrency(term.closureAmount)
+      return amount && terms.length > 1 ? `${term.code} – ${amount}` : amount
+    })
     return rows.concat(
-      paySummary('Enforcement action', 'Application Made for Benefits Deductions (ABDC)'),
-      paySummary('Payment terms', 'Lump sum plus instalment'),
-      paySummary('Frequency', 'Monthly'),
-      paySummary('Amount', payMoney('2500')),
-      paySummary('Comments', '')
+      paySummary('Enforcement action', activeCase.enforcementAction?.type),
+      buildSummaryHtmlRow('Payment terms', formatLinesHtml(terms.map(getOrderTermSortLabel))),
+      paySummary('Frequency', getFrequencyLabel(orders.details.paymentFrequency)),
+      buildSummaryHtmlRow('Amount', formatLinesHtml(amounts)),
+      buildSummaryHtmlRow('Comments', formatLinesHtml(activeCase.comment?.split('\n') || []))
     )
   }
   return rows.concat(paySummary('Applicant', account.applicantName))
