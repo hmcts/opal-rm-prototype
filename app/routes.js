@@ -19303,14 +19303,29 @@ function fiAccount(number) {
     (/^\d{8}$/.test(input) && account.ref.slice(0, 8) === input))
 }
 
-function fiAccountRows(account, { multilineAddress = false, balanceLabel = 'Balance' } = {}) {
+function fiAccountRows(account, { transferConfirmation = false } = {}) {
   const addressRow = paySummary('Address', account.restricted ? 'Restricted' : account.address.join(', '))
-  if (multilineAddress && !account.restricted) {
+  if (transferConfirmation && !account.restricted) {
     const addressHtml = formatLinesHtml(account.address)
     addressRow.value = { html: addressHtml === EMPTY_VALUE_TEXT ? EMPTY_VALUE_HTML : addressHtml }
   }
-  return [paySummary('Respondent account', account.ref), paySummary('Respondent', account.name),
-    addressRow, paySummary(balanceLabel, payMoney(account.balance)), paySummary('Applicant', account.applicantName)]
+  const rows = [
+    paySummary(transferConfirmation ? 'Account number' : 'Respondent account', account.ref),
+    paySummary('Respondent', account.name),
+    addressRow,
+    paySummary(transferConfirmation ? 'Account balance' : 'Balance', payMoney(account.balance))
+  ]
+  if (transferConfirmation) {
+    // Illustrative values for the Suspense transfer confirmation.
+    return rows.concat(
+      paySummary('Enforcement action', 'Application Made for Benefits Deductions (ABDC)'),
+      paySummary('Payment terms', 'Lump sum plus instalment'),
+      paySummary('Frequency', 'Monthly'),
+      paySummary('Amount', payMoney('2500')),
+      paySummary('Comments', '')
+    )
+  }
+  return rows.concat(paySummary('Applicant', account.applicantName))
 }
 
 function fiAccountField() {

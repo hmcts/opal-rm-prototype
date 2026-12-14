@@ -169,12 +169,13 @@
 
 
 {% set financeRows1 = [] %}
+{% set emptyHistoryCell = '<span class="govuk-visually-hidden">No data</span>' %}
 
             {% for transaction in history %}
               {% set financeRow1 = [] %}
 
                 {% set financeCellHtml %}{{ transaction.dateFormatted }}{% endset %}
-{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>', attributes: {"data-sort-value": transaction.date} }) %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or emptyHistoryCell, attributes: {"data-sort-value": transaction.date} }) %}
                 {% set financeCellHtml %}
                   {% if transaction.authorName %}
                     {{ transaction.authorName }}
@@ -183,7 +184,7 @@
                   {% else %}
                     Joe Bloggs
                   {% endif %}{% endset %}
-{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>' }) %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or emptyHistoryCell }) %}
                 {% set financeCellHtml %}
                   {% if transaction.typeLabel %}
                     {{ transaction.typeLabel }} ({{ transaction.type }})
@@ -193,9 +194,9 @@
                     {{ transaction.type }}
                   {% endif %}
                 {% endset %}
-{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>' }) %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or emptyHistoryCell }) %}
                 {% set financeCellHtml %}
-                  {% if transaction.detail %}
+                  {% if transaction.detail and (transaction.isNote or transaction.detail not in ["–", "—"]) %}
                     {# Apply the history link style to transaction HTML already saved in the session. #}
                     {{ transaction.detail | replace('<a class="govuk-link" href=', '<a class="govuk-link govuk-link--no-visited-state" href=') | safe }}
                   {% elif transaction.paymentInType == "Manual adjustment" %}
@@ -206,7 +207,7 @@
                    Auto payment <span>|</span> Ref: {{ transaction.accountNumber }} <span>|</span> Source: {{ transaction.source }}
                   {% endif %}
                 {% endset %}
-{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>' }) %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or emptyHistoryCell }) %}
                 {% set financeCellHtml %}
                   {% if transaction.amountFormatted %}
                     {{ transaction.amountFormatted }}
@@ -223,7 +224,7 @@
                     {% endif %}
                   {% endif %}
                 {% endset %}
-{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or '<span aria-label="No data">—</span>', format: "numeric", attributes: {"data-sort-value": transaction.amount if transaction.amount is defined else -9007199254740991} }) %}
+{% set ignored = financeRow1.push({ html: (financeCellHtml | trim) or emptyHistoryCell, format: "numeric", attributes: {"data-sort-value": transaction.amount if transaction.amount is defined else -9007199254740991} }) %}
 
 {% set ignored = financeRows1.push(financeRow1) %}
             {% endfor %}
