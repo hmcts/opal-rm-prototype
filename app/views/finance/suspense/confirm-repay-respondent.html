@@ -2,9 +2,6 @@
 
 {% set partyTerm = "respondent" if data['serviceDomain'] == "Fines" else "respondent" %}
 {% set pageName = "Confirm and repay " + partyTerm %}
-{% set pageCaption = "Manage suspense" %}
-
-
 
 {% block beforeContent %}
 {% if backHref %}{{ govukBackLink({text: "Back", href: backHref}) }}{% endif %}
@@ -19,11 +16,8 @@
   <div class="govuk-grid-column-two-thirds">
 
 
-    <span class="govuk-caption-l">{{ financeBusinessUnit }} – {{ pageCaption }}</span>
+    <span class="govuk-caption-l">{{ financeBusinessUnit }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
-
-
-
 
     {% if outstandingBalance %}{{ mojAlert({variant: "warning", title: "Outstanding balance", text: "There is an outstanding balance on this account."}) }}{% endif %}
     {{ govukSummaryList({rows: respondentRows}) }}
@@ -32,15 +26,10 @@
       To see history and notes, you can <a href="/active-case/{{ respondentAccount.id }}" target="_blank" rel="noopener noreferrer" class="govuk-link" >view the account in a new tab</a>.
     </p>
 
-
-
     <form data-finance-form data-module="rm-route-guard" data-route-guard-active="{{ 'true' if routeGuardActive else 'false' }}" novalidate method="post" action="/finance/suspense/confirm-repay-respondent">
 
       <input type="hidden" name="suspenseRef" value="{{ suspenseRef }}">
       <input type="hidden" name="suspenseVersion" value="{{ suspenseVersion }}">
-
-
-
 
       <h2 class="govuk-heading-m">Repay</h2>
 
@@ -64,7 +53,6 @@
 
       {# Size modifiers: xl, l, m #}
 
-
       {{ govukCharacterCount({
         name: "suspenseNote",
         id: "suspense-note",
@@ -84,7 +72,6 @@
 
         <p class="govuk-body"><a class="govuk-link govuk-link--no-visited-state" href="/finance/suspense/item?ref={{ suspenseRef }}">Cancel</a></p>
       </div>
-
 
     </form>
 

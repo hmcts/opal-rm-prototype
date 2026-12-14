@@ -1,9 +1,7 @@
 {% extends "finance/layout" %}
 
-{% set pageCaption = "Manage suspense" %}
 {% set pageName = "Suspense item not found" %}
 {% set showNav = false %}
-
 
 {% block beforeContent %}
 
@@ -20,17 +18,13 @@
 {% if sourceErrors.length %}{{ govukErrorSummary({titleText: "There is a problem", errorList: sourceErrors}) }}{% endif %}
 {% if sourceFlash %}{{ mojAlert({variant: sourceFlashVariant or "success", dismissible: true, text: sourceFlash}) }}{% endif %}
 
-
 <div class="govuk-grid-row">
   <div class="govuk-grid-column-two-thirds">
 
     {% if false %}
 
     {% endif %}
-    <span class="govuk-caption-l">{{ pageCaption }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
-
-
 
     <p class="govuk-body">This might be because:</p>
 
@@ -42,8 +36,6 @@
 
   </div>
 </div>
-
-
 
 {% if sourcePagination %}{{ mojPagination(sourcePagination) }}{% endif %}
 {% endblock %}

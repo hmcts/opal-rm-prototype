@@ -1,9 +1,6 @@
 {% extends "finance/layout" %}
 
 {% set pageName = "Add details and repay third party" %}
-{% set pageCaption = "Manage suspense" %}
-
-
 
 {% block beforeContent %}
 
@@ -17,15 +14,13 @@
 <div class="govuk-grid-row">
   <div class="govuk-grid-column-two-thirds">
 
-
-    <span class="govuk-caption-l">{{ financeBusinessUnit }} – {{ pageCaption }}</span>
+    <span class="govuk-caption-l">{{ financeBusinessUnit }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
     <form data-finance-form data-module="rm-route-guard" data-route-guard-active="{{ 'true' if routeGuardActive else 'false' }}" novalidate method="post" action="/finance/suspense/confirm-repay-third-party">
 
       <input type="hidden" name="suspenseRef" value="{{ suspenseRef }}">
       <input type="hidden" name="suspenseVersion" value="{{ suspenseVersion }}">
-
 
       {% set 3rdPartyTypeIndividualHTML %}
         {{ govukInput({ id: "3rdPartyTypeIndividualTitle", name: "3rdPartyTypeIndividualTitle", label: { text: "Title", classes: "govuk-label--s" }, classes: "govuk-!-width-one-quarter", autocomplete: "honorific-prefix", value: data["3rdPartyTypeIndividualTitle"], errorMessage: fieldErrors["3rdPartyTypeIndividualTitle"] }) }}
@@ -167,10 +162,6 @@
 
       {% endcall %}
 
-
-
-
-
       {% set ukBankDetails %}
         {{ govukInput({
           name: "3rdPartAccountName",
@@ -284,7 +275,6 @@
       , value: "Pay by BACS (UK)" if data["partyPaymentMethod"] === "Pay by BACS" else data["partyPaymentMethod"], errorMessage: fieldErrors["partyPaymentMethod"]}) }}
 
       {# Size modifiers: xl, l, m #}
-
 
       <h2 class="govuk-heading-m">Repay</h2>
 

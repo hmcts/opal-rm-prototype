@@ -1,9 +1,6 @@
 {% extends "finance/layout" %}
 
-{% set pageCaption = "Manage suspense" %}
 {% set pageName = "Add suspense note" %}
-
-
 
 {% block beforeContent %}
 {% endblock %}
@@ -19,7 +16,7 @@
 
     <div>
 
-      <span class="govuk-caption-l">{{ financeBusinessUnit }} – {{ pageCaption }}</span>
+      <span class="govuk-caption-l">{{ financeBusinessUnit }}</span>
     <h1 class="govuk-heading-l">{{ pageName }}</h1>
 
       {% set createdHtml %}{% if firstPaymentTxn.createdFormatted %}{{ firstPaymentTxn.createdFormatted }}{% else %}<span aria-label="No data">—</span>{% endif %}{% endset %}
