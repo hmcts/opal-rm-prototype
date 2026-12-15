@@ -164,7 +164,10 @@ module.exports = function financeSuspense(helpers) {
     const ref = values.suspenseRef || item?.referenceNumber
     const target = ref ? state(req).targets?.[ref + '/' + action.replace('confirm-', '')] : null
     const account = accountFor(target)
-    const accountRowOptions = { respondentConfirmation: ['confirm-transfer', 'confirm-repay-respondent'].includes(template) }
+    const accountRowOptions = {
+      respondentConfirmation: ['confirm-transfer', 'confirm-repay-respondent'].includes(template),
+      includeFrequencyInAmount: template !== 'confirm-transfer'
+    }
     const original = item?.transactions.find(txn => txn.firstPayment)
     const snapshot = item ? { ...item, balance: amount(item), balanceFormatted: helpers.money(String(amount(item))), firstPaymentTransaction: original ? { ...original, createdFormatted: date(original.date, true) } : null } : null
     const ids = { accountNumber: 'account-number', suspenseNote: 'suspense-note' }
