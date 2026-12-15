@@ -19327,7 +19327,7 @@ function fiAccount(number) {
     (/^\d{8}$/.test(input) && account.ref.slice(0, 8) === input))
 }
 
-function fiAccountRows(account, { respondentConfirmation = false } = {}) {
+function fiAccountRows(account, { respondentConfirmation = false, includeFrequencyInAmount = true } = {}) {
   const addressRow = paySummary('Address', account.restricted ? 'Restricted' : account.address.join(', '))
   if (respondentConfirmation && !account.restricted) {
     const addressHtml = formatLinesHtml(account.address)
@@ -19347,8 +19347,9 @@ function fiAccountRows(account, { respondentConfirmation = false } = {}) {
       const fields = getResultDefinition(term.code, 'orders')?.responses || []
       const amountField = fields.find(isOrderTermAmountField)
       const frequencyField = fields.find(isOrderTermFrequencyField)
+      const frequency = includeFrequencyInAmount ? term.responses?.[frequencyField?.id] : undefined
       const amount = amountField
-        ? formatOrderTermAmountWithFrequency(term.responses?.[amountField.id], term.responses?.[frequencyField?.id])
+        ? formatOrderTermAmountWithFrequency(term.responses?.[amountField.id], frequency)
         : formatCurrency(term.closureAmount)
       return amount && terms.length > 1 ? `${term.code} – ${amount}` : amount
     })
